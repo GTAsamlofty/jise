@@ -204,6 +204,25 @@ input[type=date]{min-height:38px}
 .toast.on{opacity:1;visibility:visible;transition:opacity .15s}
 .toast button{color:var(--acc);font-weight:600;min-height:28px;border-radius:6px;padding:0 4px}
 
+/* Install tip above the footer */
+.installbar{display:flex;align-items:center;gap:10px;margin:10px 12px 0;padding:8px 6px 8px 12px;border-radius:12px;background:var(--hair);box-shadow:inset 0 0 0 .5px var(--edge);color:var(--sub);flex:none}
+.installbar span{flex:1;min-width:0}
+.btn.sm{min-height:30px;padding:0 12px}
+.installbar .x{width:28px;height:28px}
+.installbar+footer{padding-top:10px}
+/* Install steps */
+.steps{margin:0;padding-left:22px;display:grid;gap:8px;color:var(--ink);font-size:14px;line-height:1.4}
+.steps li::marker{color:var(--acc);font-weight:600}
+.steps li.tip{list-style:none;margin-left:-22px;color:var(--mut);font-size:13px}
+.others{border-top:.5px solid var(--hair);padding-top:10px;color:var(--mut)}
+.others summary{cursor:pointer;min-height:30px;display:flex;align-items:center;gap:6px;color:var(--sub);font-weight:500;border-radius:6px;list-style:none}
+.others summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-right:4px}
+.others[open] summary::before{transform:rotate(45deg)}
+.others summary::-webkit-details-marker{display:none}
+.others dl{display:grid;gap:4px;margin-top:6px}
+.others dt{color:var(--sub);font-weight:600;margin-top:6px}
+.others dd{margin:0}
+
 /* About line, quiet */
 .about{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;color:var(--mut);font-size:13px}
 .menu .about{padding:4px 10px 2px}
@@ -211,7 +230,7 @@ input[type=date]{min-height:38px}
 .sheet>.about{padding-top:12px;border-top:.5px solid var(--hair)}
 
 /* Bigger tap targets on touch screens */
-@media(pointer:coarse){.x,.more{min-width:40px;min-height:40px}.link,.samples button,.toast button,.about a,.empty button{min-height:40px}.tick{min-height:40px}}
+@media(pointer:coarse){.x,.more,.installbar .x{min-width:40px;min-height:40px}.btn.sm{min-height:40px}.link,.samples button,.toast button,.about a,.empty button{min-height:40px}.tick{min-height:40px}}
 
 @media(min-width:700px) and (min-height:700px){html.standalone .cnt .n{font-size:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

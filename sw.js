@@ -1,5 +1,5 @@
 /* Offline cache for Jise. Same-origin files only; nothing else is fetched. */
-const CACHE = "jise-v4";
+const CACHE = "jise-v5";
 const FILES = [
   "./", "index.html", "app.css", "app.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png",

@@ -197,7 +197,7 @@ const RANK = { late: 0, due: 1, wait: 2, ok: 3 };
 const parts = p => p.items.map(it => ({ it, ...status(p, it) }));
 
 /* ---------- Main render ---------- */
-let filter = null, prevCounts = null, prevSt = {};
+let filter = null, prevCounts = null, prevSt = {}, installReady = false;
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
@@ -213,6 +213,7 @@ function render() {
   const setup = state.setup;
   $("welcome").hidden = setup;
   ["counts", "list", "footer", "addBtn"].forEach(id => ($(id).hidden = !setup));
+  if (typeof updateInstallUI === "function" && installReady) updateInstallUI();
   $("today").textContent = today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   if (!setup) { renderWelcome(); return; }
   const rows = state.projects.map(p => ({ p, x: parts(p) }));
@@ -340,7 +341,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape") { setMenu(false); if (!$("step2").hidden) { e.preventDefault(); startWith(pendingPreset); } }
     return;
   }
-  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : openVeil === $("upVeil") ? hideVeil($("upVeil")) : closeSettings(); return; }
+  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); return; }
   if (e.key !== "Tab") return;
   const f = [...openVeil.querySelectorAll("button,input,textarea,select,[tabindex]")].filter(x => !x.disabled && !x.hidden && x.offsetParent !== null && x.tabIndex >= 0);
   if (!f.length) return;
@@ -536,17 +537,70 @@ if (standalone) {
   try { if (!localStorage.getItem(KEY + ".sized") && innerWidth > 600) { resizeTo(380 + (outerWidth - innerWidth), 600 + (outerHeight - innerHeight)); } localStorage.setItem(KEY + ".sized", "1"); } catch (_) {}
 }
 let installEvt = null;
+const INSTALL_KEY = "jise.install";
 const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(ua);
+const isInApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|; wv\)/.test(ua);
+const isFirefox = /Firefox\/|FxiOS/.test(ua);
+const isEdge = /Edg(A|iOS)?\//.test(ua);
+const isChrome = /Chrome\/|CriOS/.test(ua) && !isEdge && !/OPR\//.test(ua);
 const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR/.test(ua);
-if (!standalone && isSafari) { $("mInstall").hidden = false; $("mInstall").textContent = isIOS ? "Add to Home Screen" : "Add to Dock"; }
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = false; $("mInstall").textContent = "Install app"; });
-addEventListener("appinstalled", () => { installEvt = null; $("mInstall").hidden = true; });
-$("mInstall").addEventListener("click", async () => {
-  setMenu(false);
-  if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch (_) {} installEvt = null; $("mInstall").hidden = true; return; }
-  toast(isIOS ? "Tap Share, then Add to Home Screen." : "In Safari, choose File, then Add to Dock.");
+const installMem = () => { try { return JSON.parse(localStorage.getItem(INSTALL_KEY) || "null") || {}; } catch (_) { return {}; } };
+const remember = o => { try { localStorage.setItem(INSTALL_KEY, JSON.stringify({ ...installMem(), ...o })); } catch (_) {} };
+const STEPS = {
+  ios: ["Tap the Share button (the square with an arrow).", "Scroll down and tap \u201cAdd to Home Screen\u201d.", "Tap \u201cAdd\u201d. Jise is now on your Home Screen."],
+  macSafari: ["Open the File menu at the top of the screen.", "Choose \u201cAdd to Dock\u201d.", "Click \u201cAdd\u201d. Jise opens in its own window from the Dock."],
+  chrome: ["Click the three dots at the top right of Chrome.", "Choose \u201cCast, save and share\u201d.", "Choose \u201cInstall page as app\u201d, then \u201cInstall\u201d."],
+  edge: ["Click the three dots at the top right of Edge.", "Choose \u201cApps\u201d.", "Choose \u201cInstall this site as an app\u201d, then \u201cInstall\u201d."],
+  android: ["Tap the three dots at the top right.", "Tap \u201cAdd to Home screen\u201d or \u201cInstall app\u201d.", "Tap \u201cInstall\u201d."],
+  firefox: ["Firefox can't install web apps.", "Copy the link below and open it in Chrome or Edge.", "Then install it from there."],
+  inapp: ["This app's built-in browser can't install Jise.", "Copy the link below.", "Open it in Chrome or Safari, then install it from there."],
+};
+const HINTS = { chrome: "You may also see an install icon at the right end of the address bar.", edge: "You may also see an install icon at the right end of the address bar." };
+function installKind() {
+  if (isInApp) return "inapp";
+  if (isIOS) return "ios";
+  if (isFirefox) return "firefox";
+  if (isAndroid) return "android";
+  if (isEdge) return "edge";
+  if (isSafari) return "macSafari";
+  return "chrome";
+}
+const ALL = [["iPhone or iPad", "ios"], ["Safari on a Mac", "macSafari"], ["Chrome on a computer", "chrome"], ["Edge", "edge"], ["Android", "android"], ["Firefox", "firefox"]];
+function openInstallSteps() {
+  const k = installKind();
+  $("instLede").textContent = k === "firefox" || k === "inapp" ? "One extra step first." : "It only takes a moment. Then it opens like any other app, even offline.";
+  $("instSteps").replaceChildren(...STEPS[k].map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
+  if (HINTS[k]) { const p = document.createElement("li"); p.className = "tip"; p.textContent = HINTS[k]; $("instSteps").append(p); }
+  $("instCopyRow").hidden = !(k === "firefox" || k === "inapp"); $("instCopied").textContent = "";
+  $("instAll").replaceChildren(...ALL.filter(([, key]) => key !== k).flatMap(([name, key]) => { const dt = document.createElement("dt"); dt.textContent = name; const dd = document.createElement("dd"); dd.textContent = STEPS[key].join(" "); return [dt, dd]; }));
+  $("instOthers").open = false;
+  showVeil($("instVeil"), $("instCopyRow").hidden ? $("instDone") : $("instCopy"));
+}
+$("instDone").addEventListener("click", () => hideVeil($("instVeil")));
+$("instVeil").addEventListener("click", e => { if (e.target === $("instVeil")) hideVeil($("instVeil")); });
+$("instCopy").addEventListener("click", async () => {
+  const link = location.href.split("#")[0];
+  try { await navigator.clipboard.writeText(link); $("instCopied").textContent = "Link copied."; }
+  catch (_) { $("instCopied").textContent = link; }
 });
+async function startInstall() {
+  if (!installEvt) { openInstallSteps(); return; }
+  const evt = installEvt; installEvt = null;
+  try { evt.prompt(); const r = await evt.userChoice; if (r && r.outcome === "accepted") onInstalled(); } catch (_) { openInstallSteps(); }
+}
+function onInstalled() { remember({ installed: true }); updateInstallUI(); toast("Installed. Open Jise from your apps."); }
+function updateInstallUI() {
+  const m = installMem(), hide = standalone || m.installed;
+  $("mInstall").hidden = !!hide;
+  $("installBar").hidden = !!(hide || m.dismissed || !state.setup);
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+addEventListener("appinstalled", () => { installEvt = null; if (!installMem().installed) onInstalled(); });
+$("mInstall").addEventListener("click", () => { setMenu(false); startInstall(); });
+$("installGo").addEventListener("click", startInstall);
+$("installX").addEventListener("click", () => { remember({ dismissed: true }); updateInstallUI(); toast("Hidden. Install any time from the \u2026 menu."); moreBtn.focus(); });
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
@@ -617,6 +671,7 @@ refreshUpdates();
 /* ---------- About link ---------- */
 document.querySelectorAll(".repo").forEach(a => { if (/^https:\/\//.test(REPO_URL)) a.href = REPO_URL; else a.hidden = true; });
 
+installReady = true;
 applyTheme();
 render();
 })();

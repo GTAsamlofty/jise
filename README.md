@@ -29,7 +29,9 @@ Any project can add, rename or remove steps, so the choices are a starting point
 How the status works: before the usual due time it is **Coming**, inside it it is **Due now**,
 after it (or after a date you promised) and not delivered it is **Overdue**.
 
-## Put it on your Mac
+## Put it on your computer or phone
+
+The easiest way: press **Install** in the tip at the bottom of Jise (or **Install app** in the "…" menu). It opens the install window, or shows the steps for your browser.
 
 - **Safari:** open the page, then choose **File > Add to Dock**.
 - **Chrome or Edge:** open the page, then click the install icon in the address bar (or use **Install app** in the "…" menu).

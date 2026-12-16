@@ -49,6 +49,12 @@
 
   <section class="list" id="list" aria-label="Projects" hidden></section>
 
+  <div class="installbar" id="installBar" role="region" aria-label="Install" hidden>
+    <span>Keep Jise on your screen</span>
+    <button type="button" class="btn pri sm" id="installGo">Install</button>
+    <button type="button" class="x" id="installX" aria-label="Hide this tip" title="Hide"><svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg></button>
+  </div>
+
   <footer id="footer" hidden>
     <span class="saved" title="Your list is kept in this browser on this device. Use Settings to back it up."><i aria-hidden="true"></i>Saved on this device</span>
     <button class="more" id="moreBtn" aria-label="More options" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><svg width="16" height="4" viewBox="0 0 16 4" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="14" cy="2" r="1.6"/></svg></button>
@@ -56,7 +62,7 @@
       <button role="menuitem" id="mSettings">Settings</button>
       <button role="menuitem" id="mUpdates" hidden>Get updates</button>
       <button role="menuitem" id="mClearSamples" hidden>Clear samples</button>
-      <button role="menuitem" id="mInstall" hidden>Install app</button>
+      <button role="menuitem" id="mInstall">Install app</button>
       <div class="sep" role="separator"></div>
       <div class="hd" aria-hidden="true">Theme</div>
       <button role="menuitemradio" data-theme="editorial"><span class="chk" aria-hidden="true"></span>Editorial dark</button>
@@ -129,6 +135,20 @@
 <!-- Updates sheet (for people who skipped) -->
 <div class="veil" id="upVeil" hidden>
   <div class="sheet" id="upSheet" role="dialog" aria-modal="true" aria-label="Get updates"></div>
+</div>
+
+<!-- Install steps (when the browser has no install prompt) -->
+<div class="veil" id="instVeil" hidden>
+  <div class="sheet" id="instSheet" role="dialog" aria-modal="true" aria-labelledby="instTitle">
+    <div class="sh-top"><h2 id="instTitle">Install Jise</h2><button type="button" class="btn" id="instDone">Done</button></div>
+    <p class="hint" id="instLede"></p>
+    <ol class="steps" id="instSteps"></ol>
+    <div class="acts" id="instCopyRow" hidden><button type="button" class="btn" id="instCopy">Copy link</button><span class="hint" id="instCopied" role="status"></span></div>
+    <details class="others" id="instOthers">
+      <summary>Other browsers</summary>
+      <dl id="instAll"></dl>
+    </details>
+  </div>
 </div>
 
 <template id="signupTpl">
