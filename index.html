@@ -2,12 +2,12 @@
 <html lang="en" data-theme="editorial">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-zhDWMd5D3LnRnaHgZYGSrDFnnFe3jv2NsQvVsI95Tt0='; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-zhDWMd5D3LnRnaHgZYGSrDFnnFe3jv2NsQvVsI95Tt0='; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://docs.google.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Jise</title>
 <meta name="author" content="Sam Lofty">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Jise: keep every promise you owe a client. A small, quiet tracker for videographers, photographers and creators. Saved on your device only.">
+<meta name="description" content="Jise: keep every promise you owe a client. A small, quiet tracker for videographers, photographers and creators. Your projects stay on your device.">
 <meta name="theme-color" content="#1a1512">
 <meta name="color-scheme" content="dark light">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,10 +30,13 @@
 
   <!-- First run -->
   <section class="welcome" id="welcome" hidden aria-labelledby="wTitle">
-    <h2 id="wTitle">What do you deliver?</h2>
-    <p class="lede">Pick one to start. You can change it later.</p>
-    <div class="choices" id="choices"></div>
-    <p class="fine">Saved on this device only. No account, no tracking.</p>
+    <div class="step" id="step1">
+      <h2 id="wTitle">What do you deliver?</h2>
+      <p class="lede">Pick one to start. You can change it later.</p>
+      <div class="choices" id="choices"></div>
+    </div>
+    <div class="step" id="step2" hidden></div>
+    <p class="fine" id="fineLine">Your projects stay on this device.</p>
   </section>
 
   <!-- Main -->
@@ -51,6 +54,7 @@
     <button class="more" id="moreBtn" aria-label="More options" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><svg width="16" height="4" viewBox="0 0 16 4" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="14" cy="2" r="1.6"/></svg></button>
     <div class="menu" id="menu" role="menu" aria-label="More options">
       <button role="menuitem" id="mSettings">Settings</button>
+      <button role="menuitem" id="mUpdates" hidden>Get updates</button>
       <button role="menuitem" id="mClearSamples" hidden>Clear samples</button>
       <button role="menuitem" id="mInstall" hidden>Install app</button>
       <div class="sep" role="separator"></div>
@@ -109,7 +113,7 @@
 
     <section class="grp" aria-labelledby="gData">
       <h3 id="gData">Your data</h3>
-      <p class="hint">Saved on this device only, in this browser. Nothing is sent anywhere. Make a backup now and then.</p>
+      <p class="hint">Your projects stay on this device, in this browser. Make a backup now and then.</p>
       <div class="acts">
         <button type="button" class="btn" id="exportBtn">Export backup</button>
         <button type="button" class="btn" id="importBtn">Import backup</button>
@@ -121,6 +125,22 @@
     <p class="about">Jise · Created by Sam Lofty<a class="repo" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
   </div>
 </div>
+
+<!-- Updates sheet (for people who skipped) -->
+<div class="veil" id="upVeil" hidden>
+  <div class="sheet" id="upSheet" role="dialog" aria-modal="true" aria-label="Get updates"></div>
+</div>
+
+<template id="signupTpl">
+<form class="signup" novalidate>
+  <h2 class="su-h">Want to hear about new tools?</h2>
+  <p class="lede">I'll email you when I release something new. No spam.</p>
+  <label class="fld">Email<input type="email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" dir="ltr" spellcheck="false" autocapitalize="off"></label>
+  <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <p class="err" role="alert" hidden></p>
+  <div class="su-acts"><button type="submit" class="btn pri">Keep me posted</button><button type="button" class="btn quiet" data-act="skip">Skip</button></div>
+</form>
+</template>
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden>Undo</button></div>
 

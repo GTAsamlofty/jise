@@ -76,6 +76,18 @@ header p{font-size:13px;color:var(--mut);margin-top:1px}
 @media(hover:hover){.choice:hover{background:var(--hair)}}
 .choice:active{background:var(--hair)}
 .fine{margin-top:auto;padding-top:16px;color:var(--mut);font-size:13px}
+.step{display:flex;flex-direction:column}
+/* Email sign-up (welcome step 2 and the updates sheet) */
+.signup{display:grid;gap:12px}
+.signup .su-h{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.2;color:var(--ink);font-variant:normal}
+.sheet .signup .su-h{font-size:17px}
+.signup .lede{margin-top:-6px}
+.signup .fld{margin-top:6px}
+.su-acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:2px}
+.su-acts .btn{min-height:40px}
+.btn.quiet{background:none;color:var(--sub);box-shadow:inset 0 0 0 .5px var(--edge)}
+.hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0}
+.menu button.done{color:var(--mut);cursor:default}
 
 /* Counts */
 .counts{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:12px 16px 14px;flex:none}

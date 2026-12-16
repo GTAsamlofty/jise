@@ -8,6 +8,10 @@ const DAY = 864e5;
 const THEMES = ["editorial", "mac", "frost"];
 const REPO_URL = "https://github.com/GTAsamlofty/jise";
 const MAX_IMPORT_BYTES = 5e6;
+/* Optional email sign-up through a Google Form. Leave formAction empty to hide it everywhere.
+   formAction: "https://docs.google.com/forms/d/e/<FORM_ID>/formResponse"; email/type/source: the entry IDs ("123" or "entry.123"). */
+const SIGNUP = { formAction: "https://docs.google.com/forms/d/e/1FAIpQLSc-Yhyb_e8TGrldFM2R-9ha968rBdGqWTzCIbQGZTQgnBib5g/formResponse", email: "1811886002", type: "1302874928", source: "970626188" };
+const SIGNUP_KEY = "jise.signup";
 
 /* ---------- Presets: wording + default deliverables (days after the project date) ---------- */
 const PRESETS = {
@@ -255,12 +259,18 @@ function renderWelcome() {
 $("choices").addEventListener("click", e => {
   const b = e.target.closest(".choice"); if (!b) return;
   const key = b.dataset.preset;
+  if (signupOn() && !signedUp()) { showStep2(key); return; }
+  startWith(key);
+});
+function startWith(key) {
+  if (state.setup) return;
   state.preset = key; state.settings = presetSettings(key); state.setup = true;
   state.projects = makeSamples(key);
   prevCounts = null; filter = null;
   save(); render();
+  $("step2").hidden = true; $("step1").hidden = false;
   $("addBtn").focus({ preventScroll: true });
-});
+}
 $("counts").addEventListener("click", e => { const b = e.target.closest(".cnt"); if (!b) return; filter = filter === b.dataset.f ? null : b.dataset.f; render(); });
 $("list").addEventListener("click", e => {
   const a = e.target.closest("[data-act]");
@@ -307,6 +317,7 @@ document.addEventListener("click", e => { if (!menu.contains(e.target)) setMenu(
 menu.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.theme); setMenu(false); moreBtn.focus(); }));
 $("mClearSamples").addEventListener("click", clearSamples);
 $("mSettings").addEventListener("click", () => { setMenu(false); openSettings(); });
+$("mUpdates").addEventListener("click", () => { if (signedUp()) return; setMenu(false); openUpdates(); });
 function setTheme(t) { if (!THEMES.includes(t)) return; state.theme = t; save(); applyTheme(); }
 
 /* ---------- Dialog helpers: focus in, focus trap, Escape, focus back ---------- */
@@ -325,8 +336,11 @@ function hideVeil(v) {
   else (state.setup ? $("addBtn") : $("choices").querySelector("button"))?.focus({ preventScroll: true });
 }
 document.addEventListener("keydown", e => {
-  if (!openVeil) { if (e.key === "Escape") setMenu(false); return; }
-  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : closeSettings(); return; }
+  if (!openVeil) {
+    if (e.key === "Escape") { setMenu(false); if (!$("step2").hidden) { e.preventDefault(); startWith(pendingPreset); } }
+    return;
+  }
+  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : openVeil === $("upVeil") ? hideVeil($("upVeil")) : closeSettings(); return; }
   if (e.key !== "Tab") return;
   const f = [...openVeil.querySelectorAll("button,input,textarea,select,[tabindex]")].filter(x => !x.disabled && !x.hidden && x.offsetParent !== null && x.tabIndex >= 0);
   if (!f.length) return;
@@ -542,6 +556,63 @@ function checkDay() { const t = new Date(); t.setHours(0, 0, 0, 0); if (t.getTim
 setInterval(checkDay, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkDay(); });
 addEventListener("storage", e => { if (e.key === KEY) { state = load(); applyTheme(); render(); } });
+
+/* ---------- Optional email sign-up (fire and forget, never blocks the app) ---------- */
+const entry = id => (String(id).startsWith("entry.") ? String(id) : "entry." + id);
+function signupOn() { return /^https:\/\/docs\.google\.com\/forms\//.test(SIGNUP.formAction) && !!SIGNUP.email; }
+function signedUp() { try { return JSON.parse(localStorage.getItem(SIGNUP_KEY) || "null")?.done === true; } catch (_) { return false; } }
+function markSignedUp() { try { localStorage.setItem(SIGNUP_KEY, JSON.stringify({ done: true, at: new Date().toISOString() })); } catch (_) {} refreshUpdates(); }
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function sendSignup(email, type) {
+  if (!navigator.onLine) return false;
+  const body = new URLSearchParams();
+  body.set(entry(SIGNUP.email), email);
+  if (SIGNUP.type) body.set(entry(SIGNUP.type), type || "");
+  if (SIGNUP.source) body.set(entry(SIGNUP.source), "jise-web");
+  fetch(SIGNUP.formAction, { method: "POST", mode: "no-cors", keepalive: true, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() })
+    .then(markSignedUp, () => {});
+  return true;
+}
+function mountForm(host, onDone, skipText) {
+  host.replaceChildren($("signupTpl").content.cloneNode(true));
+  const f = host.querySelector("form"), inp = f.elements.email, err = f.querySelector(".err");
+  f.querySelector("[data-act=skip]").textContent = skipText;
+  f.querySelector("[data-act=skip]").addEventListener("click", () => onDone(false));
+  inp.addEventListener("input", () => { err.hidden = true; inp.removeAttribute("aria-invalid"); });
+  f.addEventListener("submit", e => {
+    e.preventDefault();
+    const email = inp.value.trim();
+    if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
+      err.textContent = email ? "That email doesn't look right. Check it, or skip." : "Type your email first, or skip.";
+      err.hidden = false; inp.setAttribute("aria-invalid", "true"); inp.focus(); return;
+    }
+    const bot = f.elements.website.value !== "";
+    const sent = bot ? true : sendSignup(email, pendingPreset || state.preset);
+    onDone(sent);
+  });
+  return inp;
+}
+let pendingPreset = null;
+function showStep2(key) {
+  pendingPreset = key;
+  const inp = mountForm($("step2"), sent => { startWith(pendingPreset); if (sent) toast("You're on the list."); }, "Skip");
+  $("step1").hidden = true; $("step2").hidden = false;
+  $("welcome").scrollTop = 0;
+  inp.focus({ preventScroll: true });
+}
+function openUpdates() {
+  pendingPreset = null;
+  const inp = mountForm($("upSheet"), sent => { hideVeil($("upVeil")); if (sent) toast("You're on the list."); }, "Not now");
+  showVeil($("upVeil"), inp);
+}
+$("upVeil").addEventListener("click", e => { if (e.target === $("upVeil")) hideVeil($("upVeil")); });
+function refreshUpdates() {
+  const b = $("mUpdates"); b.hidden = !signupOn();
+  const done = signedUp(); b.textContent = done ? "You're on the list" : "Get updates";
+  b.setAttribute("aria-disabled", String(done)); b.classList.toggle("done", done);
+  $("fineLine").textContent = signupOn() ? "Your projects stay on this device. Email is optional." : "Your projects stay on this device.";
+}
+refreshUpdates();
 
 /* ---------- About link ---------- */
 document.querySelectorAll(".repo").forEach(a => { if (/^https:\/\//.test(REPO_URL)) a.href = REPO_URL; else a.hidden = true; });

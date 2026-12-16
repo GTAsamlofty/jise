@@ -39,10 +39,18 @@ On a phone, use **Share > Add to Home Screen** (iPhone) or **Install app** (Andr
 
 ## Your data stays with you
 
-Everything is saved in your browser, on your device only. There is no account, no server,
-no analytics and no outside requests of any kind.
+Your projects stay on this device. Email is optional.
 
-Because of that, clearing your browser data also clears your list. **Back it up now and then:**
+Your projects, dates and notes are saved in your browser, on your device only. There is no account,
+no server for your data and no analytics.
+
+The only thing Jise can ever send is the optional sign-up. When you first open it, you can leave your
+email to hear about new tools, or skip. If you type your email and press **Keep me posted**, two things
+are sent: the email you typed and which starting type you picked (films, photos, content or anything).
+They go to a Google Form owned by the author. If you skip, nothing is sent. To be removed, reply to any
+email or open an issue on the repository. Nothing else is ever sent.
+
+Because your projects never leave your device, clearing your browser data also clears your list. **Back it up now and then:**
 open "…" > **Settings** > **Export backup** to save a small file. **Import backup** puts it back,
 on the same device or a new one.
 
