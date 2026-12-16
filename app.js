@@ -197,7 +197,10 @@ const RANK = { late: 0, due: 1, wait: 2, ok: 3 };
 const parts = p => p.items.map(it => ({ it, ...status(p, it) }));
 
 /* ---------- Main render ---------- */
-let filter = null, prevCounts = null, prevSt = {}, installReady = false;
+let filter = null, prevCounts = null, prevSt = {}, installReady = false; // filter is never saved: every launch shows everything
+const FILTER_WORD = { late: "overdue", due: "due now", wait: "coming", ok: "delivered" };
+const FILTER_EMPTY = { late: "Nothing overdue.", due: "Nothing due now.", wait: "Nothing coming.", ok: "Nothing delivered yet." };
+function showAll() { if (!filter) return false; filter = null; render(); $("list").scrollTop = 0; return true; }
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
@@ -216,6 +219,7 @@ function render() {
   if (typeof updateInstallUI === "function" && installReady) updateInstallUI();
   $("today").textContent = today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   if (!setup) { renderWelcome(); return; }
+  if (!state.projects.length) filter = null;
   const rows = state.projects.map(p => ({ p, x: parts(p) }));
   const tally = { late: 0, due: 0, wait: 0, ok: 0 };
   rows.forEach(r => r.x.forEach(s => tally[s.cls]++));
@@ -234,9 +238,12 @@ function render() {
   const hasSamples = state.projects.some(p => p.sample);
   $("mClearSamples").hidden = !hasSamples;
   const list = $("list");
-  const banner = hasSamples ? '<div class="samples"><span>These are samples.</span><button type="button" data-act="clear-samples">Clear samples</button></div>' : "";
+  const banner = filter
+    ? `<div class="samples filterline" role="status"><span>Showing ${FILTER_WORD[filter]}</span><button type="button" data-act="all">Show all</button></div>`
+    : hasSamples ? '<div class="samples"><span>These are samples.</span><button type="button" data-act="clear-samples">Clear samples</button></div>' : "";
+  $("counts").classList.toggle("filtering", !!filter);
   if (!state.projects.length) { list.innerHTML = '<div class="empty">Nothing to track yet.<br><button type="button" data-act="add">Add your first project</button></div>'; return; }
-  if (!shown.length) { list.innerHTML = banner + '<div class="empty">Nothing here right now.<br><button type="button" data-act="all">Show everything</button></div>'; return; }
+  if (!shown.length) { list.innerHTML = banner + `<div class="empty">${esc(FILTER_EMPTY[filter] || "Nothing here right now.")}</div>`; return; }
   const next = {};
   list.innerHTML = banner + shown.map(({ p, x }) => {
     const d = parse(p.date);
@@ -275,10 +282,11 @@ function startWith(key) {
 $("counts").addEventListener("click", e => { const b = e.target.closest(".cnt"); if (!b) return; filter = filter === b.dataset.f ? null : b.dataset.f; render(); });
 $("list").addEventListener("click", e => {
   const a = e.target.closest("[data-act]");
-  if (a) { const act = a.dataset.act; if (act === "clear-samples") clearSamples(); else if (act === "add") openSheet(null); else if (act === "all") { filter = null; render(); } return; }
+  if (a) { const act = a.dataset.act; if (act === "clear-samples") clearSamples(); else if (act === "add") openSheet(null); else if (act === "all") { showAll(); $("counts").querySelector(".cnt")?.focus({ preventScroll: true }); } return; }
   const b = e.target.closest(".job"); if (b) openSheet(state.projects.find(p => p.id === b.dataset.id));
 });
 $("addBtn").addEventListener("click", () => openSheet(null));
+$("homeBtn").addEventListener("click", () => { if (!state.setup) return; showAll(); $("list").scrollTop = 0; });
 
 function clearSamples() {
   const before = state.projects;
@@ -338,7 +346,11 @@ function hideVeil(v) {
 }
 document.addEventListener("keydown", e => {
   if (!openVeil) {
-    if (e.key === "Escape") { setMenu(false); if (!$("step2").hidden) { e.preventDefault(); startWith(pendingPreset); } }
+    if (e.key === "Escape") {
+      if (menu.classList.contains("on")) { setMenu(false); return; }
+      if (!$("step2").hidden) { e.preventDefault(); startWith(pendingPreset); return; }
+      if (state.setup && showAll()) e.preventDefault();
+    }
     return;
   }
   if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); return; }
@@ -549,15 +561,54 @@ const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR/.tes
 const installMem = () => { try { return JSON.parse(localStorage.getItem(INSTALL_KEY) || "null") || {}; } catch (_) { return {}; } };
 const remember = o => { try { localStorage.setItem(INSTALL_KEY, JSON.stringify({ ...installMem(), ...o })); } catch (_) {} };
 const STEPS = {
-  ios: ["Tap the Share button (the square with an arrow).", "Scroll down and tap \u201cAdd to Home Screen\u201d.", "Tap \u201cAdd\u201d. Jise is now on your Home Screen."],
-  macSafari: ["Open the File menu at the top of the screen.", "Choose \u201cAdd to Dock\u201d.", "Click \u201cAdd\u201d. Jise opens in its own window from the Dock."],
-  chrome: ["Click the three dots at the top right of Chrome.", "Choose \u201cCast, save and share\u201d.", "Choose \u201cInstall page as app\u201d, then \u201cInstall\u201d."],
-  edge: ["Click the three dots at the top right of Edge.", "Choose \u201cApps\u201d.", "Choose \u201cInstall this site as an app\u201d, then \u201cInstall\u201d."],
-  android: ["Tap the three dots at the top right.", "Tap \u201cAdd to Home screen\u201d or \u201cInstall app\u201d.", "Tap \u201cInstall\u201d."],
-  firefox: ["Firefox can't install web apps.", "Copy the link below and open it in Chrome or Edge.", "Then install it from there."],
-  inapp: ["This app's built-in browser can't install Jise.", "Copy the link below.", "Open it in Chrome or Safari, then install it from there."],
+  ios: ["Tap Share {share} at the bottom of Safari.", "Scroll down, tap “Add to Home Screen”.", "Tap “Add”."],
+  macSafari: ["Click Share {share} at the top right of Safari.", "Choose “Add to Dock”.", "Click “Add”."],
+  chrome: ["Click {vdots} at the top right of Chrome.", "Choose “Cast, save and share”.", "Choose “Install page as app”.", "Click “Install”."],
+  edge: ["Click {hdots} at the top right of Edge.", "Choose “Apps”.", "Choose “Install this site as an app”.", "Click “Install”."],
+  android: ["Tap {vdots} at the top right of Chrome.", "Tap “Install app” or “Add to Home screen”.", "Tap “Install”."],
+  firefox: ["Firefox can't install web apps.", "Copy the link below.", "Open it in Chrome or Edge, then install."],
+  inapp: ["This app's browser can't install Jise.", "Copy the link below.", "Open it in Chrome or Safari, then install."],
 };
-const HINTS = { chrome: "You may also see an install icon at the right end of the address bar.", edge: "You may also see an install icon at the right end of the address bar." };
+const LEDES = {
+  ios: "These buttons are in Safari itself, below this page.",
+  macSafari: "These buttons are in Safari itself, above this page.",
+  chrome: "These buttons are in Chrome itself, above this page.",
+  edge: "These buttons are in Edge itself, above this page.",
+  android: "These buttons are in Chrome itself, above this page.",
+  firefox: "One extra step first.", inapp: "One extra step first.",
+};
+const HINTS = {
+  macSafari: "Or move the mouse to the very top of the screen until the menu bar appears, then File, Add to Dock.",
+  chrome: "You may also see an install icon at the right end of the address bar.",
+  edge: "You may also see an install icon at the right end of the address bar.",
+  ios: "On iPad, Share is at the top right.",
+};
+const ICON = {
+  share: '<path d="M5.5 6.5h-1a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-1"/><path d="M8 1.8v8M5.6 4.2L8 1.8l2.4 2.4"/>',
+  vdots: '<circle cx="8" cy="3.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor" stroke="none"/>',
+  hdots: '<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
+};
+const icon = k => '<svg class="ico" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[k] + "</svg>";
+const plainStep = t => t.replace(/\{[vh]dots\}/g, "the menu").replace(/\s*\{\w+\}/g, "");
+function stepNode(t) { // text with {icon} tokens; text goes in as text, icons are fixed markup
+  const li = document.createElement("li");
+  t.split(/(\{\w+\})/).forEach(part => {
+    const m = /^\{(\w+)\}$/.exec(part);
+    if (m && ICON[m[1]]) li.insertAdjacentHTML("beforeend", icon(m[1])); else if (part) li.append(part);
+  });
+  return li;
+}
+/* A small picture of the browser window: where the button is, and that this page sits below it. */
+function diagram(k) {
+  const page = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" class="ln" stroke-dasharray="3 3"/><text class="lt" x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" font-size="11">this page</text>`;
+  const ring = (cx, cy) => `<circle class="hi" cx="${cx}" cy="${cy}" r="9" fill="none" stroke-width="1.6"/>`;
+  const g = (k2, cx, cy) => `<g transform="translate(${cx - 6} ${cy - 6}) scale(.75)" class="hi" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[k2]}</g>`;
+  let body;
+  if (k === "ios") body = `<rect x="70" y="2" width="100" height="92" rx="12" fill="none" class="ln"/><rect x="82" y="12" width="76" height="10" rx="5" fill="none" class="ln"/>${page(80, 28, 80, 36)}<line x1="70" y1="72" x2="170" y2="72" class="ln"/>${ring(120, 83)}${g("share", 120, 83)}`;
+  else if (k === "macSafari") body = `<rect x="2" y="2" width="236" height="92" rx="8" fill="none" class="ln"/><line x1="2" y1="26" x2="238" y2="26" class="ln"/><circle cx="14" cy="14" r="3" class="lf"/><circle cx="24" cy="14" r="3" class="lf"/><circle cx="34" cy="14" r="3" class="lf"/><rect x="60" y="8" width="120" height="12" rx="6" fill="none" class="ln"/>${ring(214, 14)}${g("share", 214, 14)}${page(12, 34, 216, 52)}`;
+  else body = `<rect x="2" y="2" width="236" height="92" rx="8" fill="none" class="ln"/><line x1="2" y1="26" x2="238" y2="26" class="ln"/><rect x="12" y="8" width="170" height="12" rx="6" fill="none" class="ln"/>${ring(222, 14)}${g(k === "edge" ? "hdots" : "vdots", 222, 14)}${page(12, 34, 216, 52)}`;
+  return `<svg class="where" viewBox="0 0 240 96" role="img" aria-label="The button is in the browser's own toolbar, outside this page">${body}</svg>`;
+}
 function installKind() {
   if (isInApp) return "inapp";
   if (isIOS) return "ios";
@@ -570,11 +621,12 @@ function installKind() {
 const ALL = [["iPhone or iPad", "ios"], ["Safari on a Mac", "macSafari"], ["Chrome on a computer", "chrome"], ["Edge", "edge"], ["Android", "android"], ["Firefox", "firefox"]];
 function openInstallSteps() {
   const k = installKind();
-  $("instLede").textContent = k === "firefox" || k === "inapp" ? "One extra step first." : "It only takes a moment. Then it opens like any other app, even offline.";
-  $("instSteps").replaceChildren(...STEPS[k].map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
+  $("instLede").textContent = LEDES[k];
+  $("instWhere").innerHTML = k === "firefox" || k === "inapp" ? "" : diagram(k);
+  $("instSteps").replaceChildren(...STEPS[k].map(stepNode));
   if (HINTS[k]) { const p = document.createElement("li"); p.className = "tip"; p.textContent = HINTS[k]; $("instSteps").append(p); }
   $("instCopyRow").hidden = !(k === "firefox" || k === "inapp"); $("instCopied").textContent = "";
-  $("instAll").replaceChildren(...ALL.filter(([, key]) => key !== k).flatMap(([name, key]) => { const dt = document.createElement("dt"); dt.textContent = name; const dd = document.createElement("dd"); dd.textContent = STEPS[key].join(" "); return [dt, dd]; }));
+  $("instAll").replaceChildren(...ALL.filter(([, key]) => key !== k).flatMap(([name, key]) => { const dt = document.createElement("dt"); dt.textContent = name; const dd = document.createElement("dd"); dd.textContent = STEPS[key].map(plainStep).join(" "); return [dt, dd]; }));
   $("instOthers").open = false;
   showVeil($("instVeil"), $("instCopyRow").hidden ? $("instDone") : $("instCopy"));
 }

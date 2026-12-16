@@ -24,7 +24,7 @@
 <div class="panel" id="panel">
 <div class="inner">
   <header>
-    <div><h1>Jise</h1><p id="today"></p></div>
+    <div><h1><button type="button" class="home" id="homeBtn" title="Show all projects">Jise</button></h1><p id="today"></p></div>
     <button class="add" id="addBtn" aria-label="Add project" title="Add project" hidden><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11"/></svg></button>
   </header>
 
@@ -141,7 +141,8 @@
 <div class="veil" id="instVeil" hidden>
   <div class="sheet" id="instSheet" role="dialog" aria-modal="true" aria-labelledby="instTitle">
     <div class="sh-top"><h2 id="instTitle">Install Jise</h2><button type="button" class="btn" id="instDone">Done</button></div>
-    <p class="hint" id="instLede"></p>
+    <p class="hint lede-strong" id="instLede"></p>
+    <div class="where-wrap" id="instWhere"></div>
     <ol class="steps" id="instSteps"></ol>
     <div class="acts" id="instCopyRow" hidden><button type="button" class="btn" id="instCopy">Copy link</button><span class="hint" id="instCopied" role="status"></span></div>
     <details class="others" id="instOthers">
