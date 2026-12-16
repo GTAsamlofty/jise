@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="editorial">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-zhDWMd5D3LnRnaHgZYGSrDFnnFe3jv2NsQvVsI95Tt0='; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Jise</title>
+<meta name="author" content="Sam Lofty">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Jise: keep every promise you owe a client. A small, quiet tracker for videographers, photographers and creators. Saved on your device only.">
+<meta name="theme-color" content="#1a1512">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jise">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>try{var d=JSON.parse(localStorage.getItem("deliverables.data")||"null");var t=d&&d.theme;if(t==="editorial"||t==="mac"||t==="frost")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="panel" id="panel">
+<div class="inner">
+  <header>
+    <div><h1>Jise</h1><p id="today"></p></div>
+    <button class="add" id="addBtn" aria-label="Add project" title="Add project" hidden><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11"/></svg></button>
+  </header>
+
+  <!-- First run -->
+  <section class="welcome" id="welcome" hidden aria-labelledby="wTitle">
+    <h2 id="wTitle">What do you deliver?</h2>
+    <p class="lede">Pick one to start. You can change it later.</p>
+    <div class="choices" id="choices"></div>
+    <p class="fine">Saved on this device only. No account, no tracking.</p>
+  </section>
+
+  <!-- Main -->
+  <section class="counts" id="counts" aria-label="Show by status" hidden>
+    <button class="cnt late" data-f="late" aria-pressed="false"><span class="n" id="c-late">0</span><span class="l">Overdue</span></button>
+    <button class="cnt due" data-f="due" aria-pressed="false"><span class="n" id="c-due">0</span><span class="l">Due now</span></button>
+    <button class="cnt wait" data-f="wait" aria-pressed="false"><span class="n" id="c-wait">0</span><span class="l">Coming</span></button>
+    <button class="cnt ok" data-f="ok" aria-pressed="false"><span class="n" id="c-ok">0</span><span class="l">Delivered</span></button>
+  </section>
+
+  <section class="list" id="list" aria-label="Projects" hidden></section>
+
+  <footer id="footer" hidden>
+    <span class="saved" title="Your list is kept in this browser on this device. Use Settings to back it up."><i aria-hidden="true"></i>Saved on this device</span>
+    <button class="more" id="moreBtn" aria-label="More options" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><svg width="16" height="4" viewBox="0 0 16 4" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="14" cy="2" r="1.6"/></svg></button>
+    <div class="menu" id="menu" role="menu" aria-label="More options">
+      <button role="menuitem" id="mSettings">Settings</button>
+      <button role="menuitem" id="mClearSamples" hidden>Clear samples</button>
+      <button role="menuitem" id="mInstall" hidden>Install app</button>
+      <div class="sep" role="separator"></div>
+      <div class="hd" aria-hidden="true">Theme</div>
+      <button role="menuitemradio" data-theme="editorial"><span class="chk" aria-hidden="true"></span>Editorial dark</button>
+      <button role="menuitemradio" data-theme="mac"><span class="chk" aria-hidden="true"></span>Native Mac</button>
+      <button role="menuitemradio" data-theme="frost"><span class="chk" aria-hidden="true"></span>Light frost</button>
+      <div class="sep" role="separator"></div>
+      <p class="about">Jise · Created by Sam Lofty<a class="repo" role="menuitem" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
+    </div>
+  </footer>
+</div>
+</div>
+
+<!-- Project sheet -->
+<div class="veil" id="veil" hidden>
+  <form class="sheet" id="sheet" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="shTitle" novalidate>
+    <h2 id="shTitle">Project</h2>
+    <label class="fld"><span id="nameLbl">Client</span><input id="fName" maxlength="120" dir="auto" required></label>
+    <label class="fld"><span id="dateLbl">Event date</span><input id="fDate" type="date"></label>
+    <div class="dls-head"><span>Deliverables</span></div>
+    <div id="dls"></div>
+    <div class="adds" id="adds"></div>
+    <label class="fld">Note<textarea id="fNote" maxlength="2000" dir="auto" placeholder="Optional"></textarea></label>
+    <p class="err" id="sheetErr" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="btn bad" id="delBtn">Remove</button>
+      <span class="sp"></span>
+      <button type="button" class="btn" id="cancelBtn">Cancel</button>
+      <button type="submit" class="btn pri" id="saveBtn">Save</button>
+    </div>
+  </form>
+</div>
+
+<!-- Settings sheet -->
+<div class="veil" id="setVeil" hidden>
+  <div class="sheet" id="setSheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="sh-top"><h2 id="setTitle">Settings</h2><button type="button" class="btn" id="setDone">Done</button></div>
+
+    <section class="grp" aria-labelledby="gTheme">
+      <h3 id="gTheme">Theme</h3>
+      <div class="seg" id="themeSeg" role="radiogroup" aria-labelledby="gTheme">
+        <button type="button" role="radio" data-theme="editorial">Editorial</button>
+        <button type="button" role="radio" data-theme="mac">Native Mac</button>
+        <button type="button" role="radio" data-theme="frost">Light</button>
+      </div>
+    </section>
+
+    <section class="grp" aria-labelledby="gKind">
+      <h3 id="gKind">What you deliver</h3>
+      <div class="seg" id="presetSeg" role="radiogroup" aria-labelledby="gKind"></div>
+      <p class="hint">New projects start with these. Existing projects keep what they have.</p>
+      <div id="types"></div>
+      <button type="button" class="link" id="addType">+ Add a deliverable</button>
+    </section>
+
+    <section class="grp" aria-labelledby="gData">
+      <h3 id="gData">Your data</h3>
+      <p class="hint">Saved on this device only, in this browser. Nothing is sent anywhere. Make a backup now and then.</p>
+      <div class="acts">
+        <button type="button" class="btn" id="exportBtn">Export backup</button>
+        <button type="button" class="btn" id="importBtn">Import backup</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <div class="acts"><button type="button" class="btn bad" id="wipeBtn">Clear all data</button></div>
+    </section>
+
+    <p class="about">Jise · Created by Sam Lofty<a class="repo" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden>Undo</button></div>
+
+<script src="app.js"></script>
+</body>
+</html>

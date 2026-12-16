@@ -1,0 +1,72 @@
+# Jise
+
+**Keep every promise you owe a client.**
+
+The name comes from the Yoruba word *jíṣẹ́*: to deliver what you were sent to deliver.
+
+![Jise in its three themes: Editorial dark, Native Mac and Light frost](docs/themes.png)
+
+Four numbers on top: what is overdue, due now, coming and delivered. Tap one to see only those.
+Below, one list of your projects, most urgent first. Tap a project to mark something delivered,
+set a date you promised, add a note or add another step.
+
+**Try it:** https://gtasamlofty.github.io/jise/
+
+## Who it is for
+
+Pick what you deliver the first time you open it. Each choice comes with a few sample projects
+(clear them with one tap) and sensible due dates you can change in Settings.
+
+| You make | It tracks | Usually due after the date |
+| --- | --- | --- |
+| **Films** (wedding and event videographers) | Highlight, reels, full film | 2 to 3 weeks, 1 to 2 weeks, 6 to 8 weeks |
+| **Photos** (photographers) | Sneak peek, gallery, album | 2 to 3 days, 2 to 4 weeks, 8 to 12 weeks |
+| **Content** (creators, editors) | Draft, final cut, posted | 2 to 4 days, 5 to 7 days, 7 to 10 days |
+| **Anything else** | Your own steps | A date you pick for each one |
+
+Any project can add, rename or remove steps, so the choices are a starting point, not a rule.
+
+How the status works: before the usual due time it is **Coming**, inside it it is **Due now**,
+after it (or after a date you promised) and not delivered it is **Overdue**.
+
+## Put it on your Mac
+
+- **Safari:** open the page, then choose **File > Add to Dock**.
+- **Chrome or Edge:** open the page, then click the install icon in the address bar (or use **Install app** in the "…" menu).
+
+It opens in its own small window and works without internet.
+On a phone, use **Share > Add to Home Screen** (iPhone) or **Install app** (Android).
+
+## Your data stays with you
+
+Everything is saved in your browser, on your device only. There is no account, no server,
+no analytics and no outside requests of any kind.
+
+Because of that, clearing your browser data also clears your list. **Back it up now and then:**
+open "…" > **Settings** > **Export backup** to save a small file. **Import backup** puts it back,
+on the same device or a new one.
+
+## Run it yourself
+
+No build step. Serve the folder with any static server, for example:
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000. To publish, push the folder to a GitHub repository and turn on GitHub Pages.
+
+To show the "View on GitHub" link in the app, set `REPO_URL` at the top of `app.js`.
+
+Files: `index.html`, `app.css`, `app.js`, `manifest.webmanifest`, `sw.js` (offline cache), `icons/`.
+When you change a file, bump `CACHE` in `sw.js` (for example `jise-v4`) so installed copies pick it up.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
+
+## Credits
+
+Created by Sam Lofty. He built Jise for his own film delivery workflow and is sharing it for anyone else who owes people things on a deadline.
+
+Source: https://github.com/GTAsamlofty/jise

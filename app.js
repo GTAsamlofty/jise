@@ -1,0 +1,551 @@
+/* Jise. Plain JavaScript, no build step, no network requests.
+   Everything is kept in localStorage on this device. */
+"use strict";
+(() => {
+const KEY = "deliverables.data";
+const VERSION = 1;
+const DAY = 864e5;
+const THEMES = ["editorial", "mac", "frost"];
+const REPO_URL = "https://github.com/GTAsamlofty/jise";
+const MAX_IMPORT_BYTES = 5e6;
+
+/* ---------- Presets: wording + default deliverables (days after the project date) ---------- */
+const PRESETS = {
+  films: {
+    name: "Films", desc: "Highlights, full films, reels",
+    nameLabel: "Couple or client", dateLabel: "Event date", after: "the event",
+    types: [
+      { label: "Highlight", from: 14, to: 21 },
+      { label: "Reels", from: 7, to: 14, optional: true },
+      { label: "Full film", from: 42, to: 56 },
+    ],
+  },
+  photos: {
+    name: "Photos", desc: "Sneak peeks, galleries, albums",
+    nameLabel: "Client", dateLabel: "Shoot date", after: "the shoot",
+    types: [
+      { label: "Sneak peek", from: 2, to: 3 },
+      { label: "Gallery", from: 14, to: 28 },
+      { label: "Album", from: 56, to: 84, optional: true },
+    ],
+  },
+  content: {
+    name: "Content", desc: "Drafts, final cuts, posts",
+    nameLabel: "Project", dateLabel: "Start date", after: "the start",
+    types: [
+      { label: "Draft", from: 2, to: 4 },
+      { label: "Final cut", from: 5, to: 7 },
+      { label: "Posted", from: 7, to: 10, optional: true },
+    ],
+  },
+  anything: {
+    name: "Anything else", desc: "Your own steps and dates",
+    nameLabel: "Name", dateLabel: "Start date", after: "the start",
+    types: [{ label: "Deliverable", from: null, to: null }],
+  },
+};
+const ICONS = {
+  films: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="9" height="9" rx="2"/><path d="M10.5 7l4-2.5v7l-4-2.5"/></svg>',
+  photos: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 5.5a1.5 1.5 0 0 1 1.5-1.5h2l1-1.5h4l1 1.5h2a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z"/><circle cx="8" cy="8.5" r="2.6"/></svg>',
+  content: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="2"/><path d="M7 6v4l3-2z"/></svg>',
+  anything: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.2l1.3 1.3L5.6 3M2 10.2l1.3 1.3 2.3-2.5M8 4.5h6M8 10.5h6"/></svg>',
+};
+const CHECK = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 6.4l2.4 2.4 5.2-5.6"/></svg>';
+const NOTE = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10v7l-3.5 3.5H3z"/><path d="M9.5 13.5V10H13"/></svg>';
+const CROSS = '<svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg>';
+const CHEV = '<svg width="7" height="12" viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L6 6l-4.5 4.5"/></svg>';
+
+/* ---------- Small helpers ---------- */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parse = s => { if (!s) return null; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const add = (d, days) => { const x = new Date(d); x.setDate(x.getDate() + days); return x; };
+const diffDays = (a, b) => Math.round((a - b) / DAY);
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let today = new Date(); today.setHours(0, 0, 0, 0);
+const fmt = d => d.toLocaleDateString(undefined, Math.abs(d - today) < 270 * DAY ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+function daysText(from, to) {
+  if (from == null) return "";
+  if (to === 0) return "on the day";
+  if (from >= 7 && from % 7 === 0 && to % 7 === 0) { const a = from / 7, b = to / 7; return a === b ? plural(a, "week") : a + " to " + b + " weeks"; }
+  return from === to ? plural(from, "day") : from + " to " + to + " days";
+}
+
+/* ---------- Storage: versioned, tolerant of bad or old data ---------- */
+const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const date = v => { if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null; const d = parse(v); return isNaN(d) || ymd(d) !== v ? null : v; };
+const int = v => { if (v === null || v === undefined || v === "") return null; const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(3650, n)) : null; };
+function normDays(o) {
+  let from = int(o.from), to = int(o.to);
+  if (from == null && to != null) from = to;
+  if (to == null && from != null) to = from;
+  if (from != null && from > to) [from, to] = [to, from];
+  return { from, to };
+}
+function normType(t) {
+  if (!t || typeof t !== "object") return null;
+  const label = str(t.label, 40); if (!label) return null;
+  return { id: str(t.id, 40) || uid(), label, ...normDays(t), optional: !!t.optional };
+}
+function normItem(i) {
+  if (!i || typeof i !== "object") return null;
+  const done = !!i.done;
+  return { id: str(i.id, 40) || uid(), label: str(i.label, 40) || "Deliverable", ...normDays(i), by: date(i.by), done, on: done ? date(i.on) : null };
+}
+function normProject(p) {
+  if (!p || typeof p !== "object") return null;
+  const name = str(p.name, 120); if (!name) return null;
+  return {
+    id: str(p.id, 40) || uid(), name, date: date(p.date), note: str(p.note, 2000), sample: !!p.sample,
+    items: (Array.isArray(p.items) ? p.items : []).map(normItem).filter(Boolean).slice(0, 30),
+  };
+}
+function presetSettings(key) {
+  const p = PRESETS[key];
+  return { nameLabel: p.nameLabel, dateLabel: p.dateLabel, after: p.after, types: p.types.map(t => ({ id: uid(), optional: false, ...t })) };
+}
+function fresh() { return { version: VERSION, theme: "editorial", setup: false, preset: "films", settings: presetSettings("films"), projects: [] }; }
+function normalize(raw) {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const out = fresh();
+  if (THEMES.includes(o.theme)) out.theme = o.theme;
+  if (typeof o.preset === "string" && Object.hasOwn(PRESETS, o.preset)) out.preset = o.preset;
+  const base = presetSettings(out.preset), st = o.settings && typeof o.settings === "object" ? o.settings : {};
+  const types = Array.isArray(st.types) ? st.types.map(normType).filter(Boolean).slice(0, 20) : null;
+  out.settings = {
+    nameLabel: str(st.nameLabel, 40) || base.nameLabel,
+    dateLabel: str(st.dateLabel, 40) || base.dateLabel,
+    after: str(st.after, 40) || base.after,
+    types: types && types.length ? types : base.types,
+  };
+  out.projects = (Array.isArray(o.projects) ? o.projects : []).map(normProject).filter(Boolean).slice(0, 5000);
+  out.setup = !!o.setup || out.projects.length > 0;
+  return out;
+}
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return fresh(); }
+  if (!raw) return fresh();
+  try { return normalize(JSON.parse(raw)); }
+  catch (e) { try { localStorage.setItem(KEY + ".unreadable", raw); } catch (_) {} return fresh(); }
+}
+let state = load();
+let saveFailedAt = 0;
+function save() {
+  state.version = VERSION;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch (e) { saveFailedAt = Date.now(); toast("Couldn't save on this device. Storage may be full or turned off.", null, true); return false; }
+}
+
+/* ---------- Samples (invented, dated relative to today) ---------- */
+function makeSamples(key) {
+  const d = n => ymd(add(today, n));
+  const types = state.settings.types;
+  const pick = (label, extra = {}) => { const t = types.find(x => x.label === label) || { label, from: null, to: null }; return { id: uid(), label: t.label, from: t.from, to: t.to, by: null, done: false, on: null, ...extra }; };
+  const P = (name, off, items, note = "") => ({ id: uid(), name, date: d(off), note, sample: true, items });
+  const done = n => ({ done: true, on: d(n) });
+  const S = {
+    films: [
+      P("Maya & Theo", -29, [pick("Highlight"), pick("Reels", done(-18)), pick("Full film")], "Wants the first dance song in the highlight."),
+      P("Priya & Sam", -16, [pick("Highlight"), pick("Reels"), pick("Full film")]),
+      P("Hannah & Luis", 9, [pick("Highlight"), pick("Full film")]),
+      P("Elena & Marcus", -64, [pick("Highlight", done(-45)), pick("Full film", done(-10))]),
+    ],
+    photos: [
+      P("Ava & Noah", -20, [pick("Sneak peek", done(-18)), pick("Gallery")]),
+      P("Rivera family", -5, [pick("Sneak peek"), pick("Gallery")], "Print order after the gallery."),
+      P("Studio Nine headshots", 4, [pick("Sneak peek"), pick("Gallery")]),
+      P("June & Felix", -95, [pick("Sneak peek", done(-93)), pick("Gallery", done(-70)), pick("Album")]),
+    ],
+    content: [
+      P("Spring launch video", -6, [pick("Draft", done(-3)), pick("Final cut"), pick("Posted")]),
+      P("Café opening reel", -9, [pick("Draft", done(-6)), pick("Final cut"), pick("Posted")]),
+      P("Podcast episode 12", 2, [pick("Draft"), pick("Final cut")]),
+      P("Gym brand promo", -20, [pick("Draft", done(-17)), pick("Final cut", done(-14)), pick("Posted", done(-12))]),
+    ],
+    anything: [
+      P("Logo for a bakery", -14, [pick("Sketches", { by: d(-9), done: true, on: d(-9) }), pick("Final logo", { by: d(-2) })]),
+      P("Kitchen quote", -3, [pick("Deliverable", { label: "Quote", by: d(1) })]),
+      P("Garden plan", 0, [pick("Deliverable", { label: "Layout", by: d(16) }), pick("Deliverable", { label: "Plant list", by: d(25) })]),
+      P("Book chapter edit", -30, [pick("Deliverable", { label: "Edited chapter", by: d(-6), done: true, on: d(-4) })]),
+    ],
+  };
+  return S[key] || [];
+}
+
+/* ---------- Status ---------- */
+function status(p, it) {
+  if (it.done) { const on = parse(it.on); return { cls: "ok", short: on ? fmt(on) : "delivered", txt: on ? "delivered " + fmt(on) : "delivered" }; }
+  const d = parse(p.date), by = parse(it.by);
+  let start = null, end = null;
+  if (by) { end = by; start = add(by, -7); if (d && it.from != null) { const ws = add(d, it.from); if (ws < start) start = ws; } }
+  else if (d && it.from != null) { start = add(d, it.from); end = add(d, it.to); }
+  if (!end) return { cls: "wait", short: "no date", txt: "no due date yet", none: true };
+  if (today > end) { const n = diffDays(today, end); return { cls: "late", short: lateShort(n) + " late", txt: plural(n, "day") + " late, was due " + fmt(end) }; }
+  if (today >= start) { const n = diffDays(end, today); return { cls: "due", short: n ? "due " + fmt(end) : "due today", txt: n ? "due " + fmt(end) + ", in " + plural(n, "day") : "due today" }; }
+  return by ? { cls: "wait", short: "due " + fmt(end), txt: "due " + fmt(end) } : { cls: "wait", short: "from " + fmt(start), txt: "due between " + fmt(start) + " and " + fmt(end) };
+}
+function lateShort(n) { return n < 60 ? n + "d" : n < 730 ? Math.round(n / 30.44) + "mo" : Math.floor(n / 365.25) + "y"; }
+const RANK = { late: 0, due: 1, wait: 2, ok: 3 };
+const parts = p => p.items.map(it => ({ it, ...status(p, it) }));
+
+/* ---------- Main render ---------- */
+let filter = null, prevCounts = null, prevSt = {};
+function applyTheme() {
+  document.documentElement.dataset.theme = state.theme;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
+  document.querySelector('meta[name="theme-color"]').content = bg || "#1a1512";
+  document.querySelectorAll("[data-theme]").forEach(b => {
+    if (b === document.documentElement) return;
+    const on = b.dataset.theme === state.theme;
+    b.setAttribute("aria-checked", String(on));
+    const chk = b.querySelector(".chk"); if (chk) chk.innerHTML = on ? CHECK : "";
+  });
+}
+function render() {
+  const setup = state.setup;
+  $("welcome").hidden = setup;
+  ["counts", "list", "footer", "addBtn"].forEach(id => ($(id).hidden = !setup));
+  $("today").textContent = today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  if (!setup) { renderWelcome(); return; }
+  const rows = state.projects.map(p => ({ p, x: parts(p) }));
+  const tally = { late: 0, due: 0, wait: 0, ok: 0 };
+  rows.forEach(r => r.x.forEach(s => tally[s.cls]++));
+  for (const k in tally) {
+    const el = $("c-" + k);
+    if (el.textContent !== String(tally[k])) {
+      el.textContent = tally[k];
+      if (prevCounts) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+    }
+  }
+  prevCounts = tally;
+  document.querySelectorAll(".cnt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
+  const rank = r => r.x.length ? Math.min(...r.x.map(s => RANK[s.cls])) : 2;
+  const shown = rows.filter(r => !filter || r.x.some(s => s.cls === filter))
+    .sort((a, b) => rank(a) - rank(b) || (a.p.date || "9999").localeCompare(b.p.date || "9999"));
+  const hasSamples = state.projects.some(p => p.sample);
+  $("mClearSamples").hidden = !hasSamples;
+  const list = $("list");
+  const banner = hasSamples ? '<div class="samples"><span>These are samples.</span><button type="button" data-act="clear-samples">Clear samples</button></div>' : "";
+  if (!state.projects.length) { list.innerHTML = '<div class="empty">Nothing to track yet.<br><button type="button" data-act="add">Add your first project</button></div>'; return; }
+  if (!shown.length) { list.innerHTML = banner + '<div class="empty">Nothing here right now.<br><button type="button" data-act="all">Show everything</button></div>'; return; }
+  const next = {};
+  list.innerHTML = banner + shown.map(({ p, x }) => {
+    const d = parse(p.date);
+    const label = p.name + (p.sample ? ", sample" : "") + (d ? ", " + state.settings.dateLabel.toLowerCase() + " " + fmt(d) : "") + ". " + (x.length ? x.map(s => s.it.label + " " + s.txt).join(". ") : "No deliverables") + (p.note ? ". Has a note" : "") + ".";
+    return `<button type="button" class="job" data-id="${esc(p.id)}" aria-label="${esc(label)}">
+    <span class="top"><b title="${esc(p.name)}"><bdi>${esc(p.name)}</bdi>${p.sample ? '<span class="tag">sample</span>' : ""}${p.note ? NOTE : ""}</b><time>${d ? esc(fmt(d)) : ""}</time></span>
+    <span class="items">${x.length ? x.map(s => {
+      const key = p.id + s.it.id; next[key] = s.cls;
+      const just = s.cls === "ok" && prevSt[key] && prevSt[key] !== "ok";
+      return `<span class="it ${s.cls}${just ? " just" : ""}">${s.cls === "ok" ? CHECK : '<i class="dot"></i>'}<bdi>${esc(s.it.label)}</bdi> <em>${esc(s.short)}</em></span>`;
+    }).join("") : '<span class="it none">No deliverables yet</span>'}</span></button>`;
+  }).join("");
+  prevSt = next;
+}
+function renderWelcome() {
+  if ($("choices").childElementCount) return;
+  $("choices").innerHTML = Object.entries(PRESETS).map(([k, p]) =>
+    `<button type="button" class="choice" data-preset="${k}"><span class="mk">${ICONS[k]}</span><span class="tx"><b>${esc(p.name)}</b><span class="d">${esc(p.desc)}</span></span><span class="chev">${CHEV}</span></button>`).join("");
+}
+
+$("choices").addEventListener("click", e => {
+  const b = e.target.closest(".choice"); if (!b) return;
+  const key = b.dataset.preset;
+  state.preset = key; state.settings = presetSettings(key); state.setup = true;
+  state.projects = makeSamples(key);
+  prevCounts = null; filter = null;
+  save(); render();
+  $("addBtn").focus({ preventScroll: true });
+});
+$("counts").addEventListener("click", e => { const b = e.target.closest(".cnt"); if (!b) return; filter = filter === b.dataset.f ? null : b.dataset.f; render(); });
+$("list").addEventListener("click", e => {
+  const a = e.target.closest("[data-act]");
+  if (a) { const act = a.dataset.act; if (act === "clear-samples") clearSamples(); else if (act === "add") openSheet(null); else if (act === "all") { filter = null; render(); } return; }
+  const b = e.target.closest(".job"); if (b) openSheet(state.projects.find(p => p.id === b.dataset.id));
+});
+$("addBtn").addEventListener("click", () => openSheet(null));
+
+function clearSamples() {
+  const before = state.projects;
+  state.projects = state.projects.filter(p => !p.sample);
+  save(); render(); setMenu(false);
+  toast("Samples cleared", () => { state.projects = before; save(); render(); });
+}
+
+/* ---------- Toast ---------- */
+let toastT;
+function toast(msg, undo, force) {
+  if (!force && Date.now() - saveFailedAt < 300) return; // keep the save error on screen
+  $("toastMsg").textContent = msg;
+  const a = $("toastAct"); a.hidden = !undo;
+  a.onclick = () => { $("toast").classList.remove("on"); undo && undo(); toast("Put back"); };
+  $("toast").classList.add("on"); clearTimeout(toastT);
+  toastT = setTimeout(() => $("toast").classList.remove("on"), undo ? 8000 : 3000);
+}
+
+/* ---------- "..." menu ---------- */
+const menu = $("menu"), moreBtn = $("moreBtn");
+const menuItems = () => [...menu.querySelectorAll("button,a[href]")].filter(b => !b.hidden && !b.closest("[hidden]"));
+function setMenu(on, focusFirst) {
+  menu.classList.toggle("on", on); moreBtn.setAttribute("aria-expanded", String(on));
+  if (on && focusFirst) menuItems()[0]?.focus();
+}
+moreBtn.addEventListener("click", e => { e.stopPropagation(); const on = !menu.classList.contains("on"); setMenu(on, on && e.detail === 0); });
+moreBtn.addEventListener("keydown", e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setMenu(true, true); } });
+menu.addEventListener("keydown", e => {
+  const items = menuItems(), i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  else if (e.key === "Escape") { setMenu(false); moreBtn.focus(); }
+  else if (e.key === "Tab") setMenu(false);
+});
+document.addEventListener("click", e => { if (!menu.contains(e.target)) setMenu(false); });
+menu.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.theme); setMenu(false); moreBtn.focus(); }));
+$("mClearSamples").addEventListener("click", clearSamples);
+$("mSettings").addEventListener("click", () => { setMenu(false); openSettings(); });
+function setTheme(t) { if (!THEMES.includes(t)) return; state.theme = t; save(); applyTheme(); }
+
+/* ---------- Dialog helpers: focus in, focus trap, Escape, focus back ---------- */
+let openVeil = null, returnFocus = null;
+function showVeil(v, focusEl) {
+  returnFocus = document.activeElement;
+  v.hidden = false; v.classList.remove("on"); void v.offsetWidth; v.classList.add("on");
+  openVeil = v;
+  $("panel").setAttribute("aria-hidden", "true"); $("panel").inert = true;
+  (focusEl || v.querySelector("input,button"))?.focus({ preventScroll: true });
+}
+function hideVeil(v) {
+  v.hidden = true; v.classList.remove("on"); openVeil = null;
+  $("panel").removeAttribute("aria-hidden"); $("panel").inert = false;
+  if (returnFocus && document.contains(returnFocus) && !returnFocus.closest("[hidden]")) returnFocus.focus({ preventScroll: true });
+  else (state.setup ? $("addBtn") : $("choices").querySelector("button"))?.focus({ preventScroll: true });
+}
+document.addEventListener("keydown", e => {
+  if (!openVeil) { if (e.key === "Escape") setMenu(false); return; }
+  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : closeSettings(); return; }
+  if (e.key !== "Tab") return;
+  const f = [...openVeil.querySelectorAll("button,input,textarea,select,[tabindex]")].filter(x => !x.disabled && !x.hidden && x.offsetParent !== null && x.tabIndex >= 0);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+/* ---------- Project sheet ---------- */
+let draft = null, editingId = null;
+function whenText(it) {
+  if (it.from == null) return it.by ? "" : "Pick a due date.";
+  const base = "Due " + daysText(it.from, it.to) + " after " + state.settings.after;
+  const d = parse(draft.date);
+  if (!d || it.by) return base + (it.by ? ", but you promised a date." : ".");
+  const a = add(d, it.from), b = add(d, it.to);
+  return base + (it.from === it.to ? " (" + fmt(a) + ")." : " (" + fmt(a) + " to " + fmt(b) + ").");
+}
+function dlHTML(it, i) {
+  const fixed = it.from == null;
+  return `<div class="dl" data-i="${i}">
+    <div class="hd"><input class="in" data-k="label" dir="auto" value="${esc(it.label)}" maxlength="40" placeholder="Deliverable name" aria-label="Deliverable name">
+      <label class="tick"><input type="checkbox" data-k="done" ${it.done ? "checked" : ""}> Delivered</label>
+      <button type="button" class="x" data-k="remove" aria-label="Remove ${esc(it.label || "this deliverable")}" title="Remove">${CROSS}</button></div>
+    <div class="when">${esc(whenText(it))}</div>
+    <div class="row2"><label class="fld">${fixed ? "Due on" : "Promised date"}<input type="date" data-k="by" value="${esc(it.by || "")}"></label>
+      <label class="fld" ${it.done ? "" : "hidden"}>Delivered on<input type="date" data-k="on" value="${esc(it.on || "")}"></label></div></div>`;
+}
+function drawDls(focusIndex) {
+  $("dls").innerHTML = draft.items.map(dlHTML).join("") || '<p class="hint">No deliverables yet.</p>';
+  const have = new Set(draft.items.map(i => i.label.toLowerCase()));
+  const extra = state.settings.types.filter(t => !have.has(t.label.toLowerCase()));
+  $("adds").innerHTML = extra.map(t => `<button type="button" class="link" data-type="${esc(t.id)}">+ ${esc(t.label)}</button>`).join("") +
+    '<button type="button" class="link" data-type="">+ Add deliverable</button>';
+  if (focusIndex != null) $("dls").querySelector(`.dl[data-i="${focusIndex}"] [data-k=label]`)?.focus();
+}
+function refreshWhen() { $("dls").querySelectorAll(".dl").forEach(el => { const it = draft.items[+el.dataset.i]; el.querySelector(".when").textContent = whenText(it); }); }
+$("dls").addEventListener("input", e => {
+  const el = e.target.closest(".dl"); if (!el) return;
+  const it = draft.items[+el.dataset.i], k = e.target.dataset.k;
+  if (k === "label") { it.label = e.target.value; el.querySelector("[data-k=remove]").setAttribute("aria-label", "Remove " + (it.label || "this deliverable")); }
+  else if (k === "by") { it.by = date(e.target.value); refreshWhen(); }
+  else if (k === "on") it.on = date(e.target.value);
+});
+$("dls").addEventListener("change", e => {
+  const el = e.target.closest(".dl"); if (!el || e.target.dataset.k !== "done") return;
+  const it = draft.items[+el.dataset.i]; it.done = e.target.checked;
+  const onF = el.querySelector("[data-k=on]");
+  if (it.done && !it.on) { it.on = ymd(today); onF.value = it.on; }
+  onF.closest(".fld").hidden = !it.done;
+});
+$("dls").addEventListener("click", e => {
+  const b = e.target.closest("[data-k=remove]"); if (!b) return;
+  const i = +b.closest(".dl").dataset.i; draft.items.splice(i, 1); drawDls();
+  ($("dls").querySelector(`.dl[data-i="${Math.min(i, draft.items.length - 1)}"] [data-k=remove]`) || $("adds").querySelector("button"))?.focus();
+});
+$("adds").addEventListener("click", e => {
+  const b = e.target.closest("[data-type]"); if (!b) return;
+  const t = state.settings.types.find(x => x.id === b.dataset.type);
+  draft.items.push({ id: uid(), label: t ? t.label : "", from: t ? t.from : null, to: t ? t.to : null, by: null, done: false, on: null });
+  drawDls(draft.items.length - 1);
+});
+$("fDate").addEventListener("input", e => { draft.date = date(e.target.value); refreshWhen(); });
+function openSheet(p) {
+  editingId = p ? p.id : null;
+  draft = p ? JSON.parse(JSON.stringify(p)) : {
+    id: uid(), name: "", date: null, note: "", sample: false,
+    items: state.settings.types.filter(t => !t.optional).map(t => ({ id: uid(), label: t.label, from: t.from, to: t.to, by: null, done: false, on: null })),
+  };
+  $("shTitle").textContent = p ? "Edit project" : "New project";
+  $("nameLbl").textContent = state.settings.nameLabel;
+  $("dateLbl").textContent = state.settings.dateLabel;
+  $("fName").value = draft.name; $("fDate").value = draft.date || ""; $("fNote").value = draft.note;
+  $("sheetErr").hidden = true; $("fName").removeAttribute("aria-invalid");
+  $("delBtn").hidden = !p; disarm($("delBtn"), "Remove");
+  drawDls();
+  showVeil($("veil"), p ? null : $("fName"));
+}
+function closeSheet() { hideVeil($("veil")); draft = null; editingId = null; }
+$("cancelBtn").addEventListener("click", closeSheet);
+$("veil").addEventListener("click", e => { if (e.target === $("veil")) closeSheet(); });
+$("sheet").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!draft) return;
+  draft.name = $("fName").value.trim(); draft.date = date($("fDate").value); draft.note = $("fNote").value.trim();
+  if (!draft.name) { const er = $("sheetErr"); er.textContent = "Add a name first."; er.hidden = false; $("fName").setAttribute("aria-invalid", "true"); $("fName").focus(); return; }
+  draft.items.forEach(i => { i.label = i.label.trim() || "Deliverable"; if (!i.done) i.on = null; });
+  const clean = normProject({ ...draft, sample: editingId ? draft.sample : false });
+  const idx = state.projects.findIndex(p => p.id === editingId);
+  if (idx >= 0) state.projects[idx] = clean; else state.projects.push(clean);
+  const wasNew = idx < 0;
+  closeSheet(); save(); render();
+  toast(wasNew ? "Project added" : "Saved");
+});
+function disarm(b, text) { b.dataset.arm = ""; b.textContent = text; clearTimeout(b._t); }
+function armed(b, text, armText) {
+  if (b.dataset.arm === "1") { disarm(b, text); return true; }
+  b.dataset.arm = "1"; b.textContent = armText; clearTimeout(b._t); b._t = setTimeout(() => disarm(b, text), 4000); return false;
+}
+$("delBtn").addEventListener("click", () => {
+  if (!armed($("delBtn"), "Remove", "Tap again to remove")) return;
+  const idx = state.projects.findIndex(p => p.id === editingId); if (idx < 0) return;
+  const [gone] = state.projects.splice(idx, 1);
+  closeSheet(); save(); render();
+  toast(gone.name + " removed", () => { state.projects.splice(Math.min(idx, state.projects.length), 0, gone); save(); render(); });
+});
+
+/* ---------- Settings ---------- */
+function drawSettings() {
+  $("presetSeg").innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button type="button" role="radio" data-preset="${k}" aria-checked="${k === state.preset}">${esc(k === "anything" ? "Anything" : p.name)}</button>`).join("");
+  $("types").innerHTML = state.settings.types.map((t, i) => `<div class="ty" data-i="${i}">
+    <div class="hd"><input class="in" data-k="label" dir="auto" value="${esc(t.label)}" maxlength="40" aria-label="Deliverable name">
+      <label class="tick"><input type="checkbox" data-k="optional" ${t.optional ? "checked" : ""}> Optional</label>
+      <button type="button" class="x" data-k="remove" aria-label="Remove ${esc(t.label)}" title="Remove">${CROSS}</button></div>
+    <div class="days">Due <input class="in" type="number" inputmode="numeric" min="0" max="3650" data-k="from" value="${t.from ?? ""}" aria-label="${esc(t.label)}: earliest, days after ${esc(state.settings.after)}"> to
+      <input class="in" type="number" inputmode="numeric" min="0" max="3650" data-k="to" value="${t.to ?? ""}" aria-label="${esc(t.label)}: latest, days after ${esc(state.settings.after)}"> days after ${esc(state.settings.after)}</div></div>`).join("") +
+    '<p class="hint">Optional ones are not added to new projects; add them when needed. Leave the days empty to pick a date for each project.</p>';
+  applyTheme();
+}
+function openSettings() { drawSettings(); disarm($("wipeBtn"), "Clear all data"); showVeil($("setVeil"), $("setDone")); }
+function closeSettings() {
+  state.settings.types = state.settings.types.map(normType).filter(Boolean);
+  save(); hideVeil($("setVeil")); render();
+}
+$("setDone").addEventListener("click", closeSettings);
+$("setVeil").addEventListener("click", e => { if (e.target === $("setVeil")) closeSettings(); });
+$("themeSeg").addEventListener("click", e => { const b = e.target.closest("[data-theme]"); if (b) setTheme(b.dataset.theme); });
+$("presetSeg").addEventListener("click", e => {
+  const b = e.target.closest("[data-preset]"); if (!b || b.dataset.preset === state.preset) return;
+  const before = { preset: state.preset, settings: state.settings };
+  state.preset = b.dataset.preset; state.settings = presetSettings(state.preset);
+  save(); drawSettings(); $("presetSeg").querySelector(`[data-preset="${state.preset}"]`).focus();
+  toast("Now using " + PRESETS[state.preset].name.toLowerCase(), () => { Object.assign(state, before); save(); if (openVeil === $("setVeil")) drawSettings(); render(); });
+});
+$("types").addEventListener("input", e => {
+  const row = e.target.closest(".ty"); if (!row) return;
+  const t = state.settings.types[+row.dataset.i], k = e.target.dataset.k;
+  if (k === "label") t.label = e.target.value;
+  else if (k === "from" || k === "to") t[k] = int(e.target.value);
+  save();
+});
+$("types").addEventListener("change", e => {
+  const row = e.target.closest(".ty"); if (!row) return;
+  const t = state.settings.types[+row.dataset.i];
+  if (e.target.dataset.k === "optional") t.optional = e.target.checked;
+  if (e.target.dataset.k === "from" || e.target.dataset.k === "to") { Object.assign(t, normDays(t)); row.querySelector("[data-k=from]").value = t.from ?? ""; row.querySelector("[data-k=to]").value = t.to ?? ""; }
+  save();
+});
+$("types").addEventListener("click", e => {
+  const b = e.target.closest("[data-k=remove]"); if (!b) return;
+  const i = +b.closest(".ty").dataset.i; state.settings.types.splice(i, 1); save(); drawSettings();
+  ($("types").querySelector(`.ty[data-i="${Math.min(i, state.settings.types.length - 1)}"] [data-k=remove]`) || $("addType")).focus();
+});
+$("addType").addEventListener("click", () => {
+  state.settings.types.push({ id: uid(), label: "New deliverable", from: 7, to: 14, optional: true });
+  save(); drawSettings();
+  const inp = $("types").querySelector(`.ty[data-i="${state.settings.types.length - 1}"] [data-k=label]`); inp.focus(); inp.select();
+});
+$("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ app: "jise", exported: new Date().toISOString(), ...state }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "jise-backup-" + ymd(new Date()) + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("Backup saved to your downloads");
+});
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+  let data = null;
+  if (f.size > MAX_IMPORT_BYTES) { toast("That file is too big to be a Jise backup."); return; }
+  try { data = JSON.parse(await f.text()); } catch (_) { data = null; }
+  if (!data || typeof data !== "object" || !(Array.isArray(data.projects) || data.settings)) { toast("That file isn't a Jise backup."); return; }
+  const before = state;
+  state = normalize(data); state.setup = true;
+  save(); applyTheme(); drawSettings(); render();
+  toast("Backup loaded, " + plural(state.projects.length, "project"), () => { state = before; save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
+});
+$("wipeBtn").addEventListener("click", () => {
+  if (!armed($("wipeBtn"), "Clear all data", "Tap again to clear everything")) return;
+  const before = state;
+  try { localStorage.removeItem(KEY); } catch (_) {}
+  state = fresh(); state.theme = before.theme; save();
+  hideVeil($("setVeil")); prevCounts = null; filter = null; render(); applyTheme();
+  $("choices").querySelector("button")?.focus();
+  toast("All data cleared", () => { state = before; save(); render(); });
+});
+
+/* ---------- Install and offline ---------- */
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+if (standalone) {
+  document.documentElement.classList.add("standalone");
+  try { if (!localStorage.getItem(KEY + ".sized") && innerWidth > 600) { resizeTo(380 + (outerWidth - innerWidth), 600 + (outerHeight - innerHeight)); } localStorage.setItem(KEY + ".sized", "1"); } catch (_) {}
+}
+let installEvt = null;
+const ua = navigator.userAgent;
+const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR/.test(ua);
+if (!standalone && isSafari) { $("mInstall").hidden = false; $("mInstall").textContent = isIOS ? "Add to Home Screen" : "Add to Dock"; }
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = false; $("mInstall").textContent = "Install app"; });
+addEventListener("appinstalled", () => { installEvt = null; $("mInstall").hidden = true; });
+$("mInstall").addEventListener("click", async () => {
+  setMenu(false);
+  if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch (_) {} installEvt = null; $("mInstall").hidden = true; return; }
+  toast(isIOS ? "Tap Share, then Add to Home Screen." : "In Safari, choose File, then Add to Dock.");
+});
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+/* ---------- Day change: checked once a minute and when the window comes back ---------- */
+function checkDay() { const t = new Date(); t.setHours(0, 0, 0, 0); if (t.getTime() !== today.getTime()) { today = t; render(); } }
+setInterval(checkDay, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkDay(); });
+addEventListener("storage", e => { if (e.key === KEY) { state = load(); applyTheme(); render(); } });
+
+/* ---------- About link ---------- */
+document.querySelectorAll(".repo").forEach(a => { if (/^https:\/\//.test(REPO_URL)) a.href = REPO_URL; else a.hidden = true; });
+
+applyTheme();
+render();
+})();
