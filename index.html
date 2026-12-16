@@ -25,7 +25,10 @@
 <div class="inner">
   <header>
     <div><h1><button type="button" class="home" id="homeBtn" title="Show all projects">Jise</button></h1><p id="today"></p></div>
+    <div class="hbtns">
+    <button class="add pin" id="floatBtn" aria-label="Float on top" title="Float on top of other windows" aria-pressed="false" hidden><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="9" rx="2"/><rect x="8" y="7.5" width="4.5" height="3" rx=".8" fill="currentColor" stroke="none"/><path d="M5 14.5h6"/></svg></button>
     <button class="add" id="addBtn" aria-label="Add project" title="Add project" hidden><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11"/></svg></button>
+    </div>
   </header>
 
   <!-- First run -->
@@ -63,6 +66,8 @@
       <button role="menuitem" id="mUpdates" hidden>Get updates</button>
       <button role="menuitem" id="mClearSamples" hidden>Clear samples</button>
       <button role="menuitem" id="mInstall">Install app</button>
+      <button role="menuitem" id="mFloat" class="two" hidden><span class="t1">Float on top</span><span class="t2">Stays above other windows while this one stays open (it can be minimised).</span></button>
+      <button role="menuitem" id="mCompact" hidden>Compact window</button>
       <div class="sep" role="separator"></div>
       <div class="hd" aria-hidden="true">Theme</div>
       <button role="menuitemradio" data-theme="editorial"><span class="chk" aria-hidden="true"></span>Editorial dark</button>
@@ -164,6 +169,11 @@
 </template>
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden>Undo</button></div>
+
+<div class="floatnote" id="floatNote" hidden>
+  <p>Jise is floating.</p>
+  <button type="button" class="btn" id="bringBack">Bring it back</button>
+</div>
 
 <script src="app.js"></script>
 </body>

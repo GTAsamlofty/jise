@@ -60,7 +60,8 @@ const CROSS = '<svg width="10" height="10" viewBox="0 0 10 10" stroke="currentCo
 const CHEV = '<svg width="7" height="12" viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L6 6l-4.5 4.5"/></svg>';
 
 /* ---------- Small helpers ---------- */
-const $ = id => document.getElementById(id);
+let doc = document; // the document Jise lives in: this window, or the floating window
+const $ = id => doc.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
 const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const parse = s => { if (!s) return null; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -202,11 +203,11 @@ const FILTER_WORD = { late: "overdue", due: "due now", wait: "coming", ok: "deli
 const FILTER_EMPTY = { late: "Nothing overdue.", due: "Nothing due now.", wait: "Nothing coming.", ok: "Nothing delivered yet." };
 function showAll() { if (!filter) return false; filter = null; render(); $("list").scrollTop = 0; return true; }
 function applyTheme() {
-  document.documentElement.dataset.theme = state.theme;
-  const bg = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
+  document.documentElement.dataset.theme = state.theme; doc.documentElement.dataset.theme = state.theme;
+  const bg = getComputedStyle(doc.documentElement).getPropertyValue("--ground").trim();
   document.querySelector('meta[name="theme-color"]').content = bg || "#1a1512";
-  document.querySelectorAll("[data-theme]").forEach(b => {
-    if (b === document.documentElement) return;
+  doc.querySelectorAll("[data-theme]").forEach(b => {
+    if (b === doc.documentElement) return;
     const on = b.dataset.theme === state.theme;
     b.setAttribute("aria-checked", String(on));
     const chk = b.querySelector(".chk"); if (chk) chk.innerHTML = on ? CHECK : "";
@@ -231,7 +232,7 @@ function render() {
     }
   }
   prevCounts = tally;
-  document.querySelectorAll(".cnt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
+  doc.querySelectorAll(".cnt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
   const rank = r => r.x.length ? Math.min(...r.x.map(s => RANK[s.cls])) : 2;
   const shown = rows.filter(r => !filter || r.x.some(s => s.cls === filter))
     .sort((a, b) => rank(a) - rank(b) || (a.p.date || "9999").localeCompare(b.p.date || "9999"));
@@ -316,13 +317,14 @@ function setMenu(on, focusFirst) {
 moreBtn.addEventListener("click", e => { e.stopPropagation(); const on = !menu.classList.contains("on"); setMenu(on, on && e.detail === 0); });
 moreBtn.addEventListener("keydown", e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setMenu(true, true); } });
 menu.addEventListener("keydown", e => {
-  const items = menuItems(), i = items.indexOf(document.activeElement);
+  const items = menuItems(), i = items.indexOf(doc.activeElement);
   if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
   else if (e.key === "Escape") { setMenu(false); moreBtn.focus(); }
   else if (e.key === "Tab") setMenu(false);
 });
-document.addEventListener("click", e => { if (!menu.contains(e.target)) setMenu(false); });
+function onDocClick(e) { if (!menu.contains(e.target)) setMenu(false); }
+document.addEventListener("click", onDocClick);
 menu.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.theme); setMenu(false); moreBtn.focus(); }));
 $("mClearSamples").addEventListener("click", clearSamples);
 $("mSettings").addEventListener("click", () => { setMenu(false); openSettings(); });
@@ -332,7 +334,7 @@ function setTheme(t) { if (!THEMES.includes(t)) return; state.theme = t; save();
 /* ---------- Dialog helpers: focus in, focus trap, Escape, focus back ---------- */
 let openVeil = null, returnFocus = null;
 function showVeil(v, focusEl) {
-  returnFocus = document.activeElement;
+  returnFocus = doc.activeElement;
   v.hidden = false; v.classList.remove("on"); void v.offsetWidth; v.classList.add("on");
   openVeil = v;
   $("panel").setAttribute("aria-hidden", "true"); $("panel").inert = true;
@@ -341,10 +343,10 @@ function showVeil(v, focusEl) {
 function hideVeil(v) {
   v.hidden = true; v.classList.remove("on"); openVeil = null;
   $("panel").removeAttribute("aria-hidden"); $("panel").inert = false;
-  if (returnFocus && document.contains(returnFocus) && !returnFocus.closest("[hidden]")) returnFocus.focus({ preventScroll: true });
+  if (returnFocus && doc.contains(returnFocus) && !returnFocus.closest("[hidden]")) returnFocus.focus({ preventScroll: true });
   else (state.setup ? $("addBtn") : $("choices").querySelector("button"))?.focus({ preventScroll: true });
 }
-document.addEventListener("keydown", e => {
+function onDocKey(e) {
   if (!openVeil) {
     if (e.key === "Escape") {
       if (menu.classList.contains("on")) { setMenu(false); return; }
@@ -358,9 +360,10 @@ document.addEventListener("keydown", e => {
   const f = [...openVeil.querySelectorAll("button,input,textarea,select,[tabindex]")].filter(x => !x.disabled && !x.hidden && x.offsetParent !== null && x.tabIndex >= 0);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-});
+  if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+document.addEventListener("keydown", onDocKey);
 
 /* ---------- Project sheet ---------- */
 let draft = null, editingId = null;
@@ -514,9 +517,9 @@ $("addType").addEventListener("click", () => {
 });
 $("exportBtn").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify({ app: "jise", exported: new Date().toISOString(), ...state }, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
+  const a = doc.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "jise-backup-" + ymd(new Date()) + ".json";
-  document.body.appendChild(a); a.click(); a.remove();
+  doc.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast("Backup saved to your downloads");
 });
@@ -543,11 +546,10 @@ $("wipeBtn").addEventListener("click", () => {
 });
 
 /* ---------- Install and offline ---------- */
-const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-if (standalone) {
-  document.documentElement.classList.add("standalone");
-  try { if (!localStorage.getItem(KEY + ".sized") && innerWidth > 600) { resizeTo(380 + (outerWidth - innerWidth), 600 + (outerHeight - innerHeight)); } localStorage.setItem(KEY + ".sized", "1"); } catch (_) {}
-}
+const APP_MODES = ["standalone", "window-controls-overlay", "minimal-ui"].map(m => matchMedia(`(display-mode: ${m})`));
+const isInstalledMode = () => APP_MODES.some(q => q.matches) || navigator.standalone === true;
+let standalone = isInstalledMode();
+if (standalone) document.documentElement.classList.add("standalone");
 let installEvt = null;
 const INSTALL_KEY = "jise.install";
 const ua = navigator.userAgent;
@@ -653,6 +655,97 @@ addEventListener("appinstalled", () => { installEvt = null; if (!installMem().in
 $("mInstall").addEventListener("click", () => { setMenu(false); startInstall(); });
 $("installGo").addEventListener("click", startInstall);
 $("installX").addEventListener("click", () => { remember({ dismissed: true }); updateInstallUI(); toast("Hidden. Install any time from the \u2026 menu."); moreBtn.focus(); });
+
+/* ---------- Installed window: small, top right, and remembered ----------
+   Why the first version did nothing: it ran before the window had its final size, only when it was
+   wider than 600 px, and marked itself done even when the browser ignored it. Now it runs after load,
+   checks the result and retries, skips maximised or full-screen windows, and restores the user's own
+   size and place on later launches. Browsers only honour this in installed or app windows. */
+const WIN_KEY = "jise.window";
+let canSizeWindow = false;
+let ownMoveAt = 0;
+function compactBounds() {
+  const w = 380, h = 640, m = 16, sx = screen.availLeft || 0, sy = screen.availTop || 0;
+  return { w, h, x: sx + screen.availWidth - w - m, y: sy + m };
+}
+function savedBounds() { try { const b = JSON.parse(localStorage.getItem(WIN_KEY) || "null"); return b && [b.w, b.h, b.x, b.y].every(Number.isFinite) && b.w >= 300 && b.h >= 400 ? b : null; } catch (_) { return null; } }
+function rememberBounds() { if (!canSizeWindow || doc !== document) return; try { localStorage.setItem(WIN_KEY, JSON.stringify({ w: outerWidth, h: outerHeight, x: screenX, y: screenY })); } catch (_) {} }
+function placeWindow(b, tries = 0) {
+  ownMoveAt = Date.now();
+  try { resizeTo(b.w, b.h); } catch (_) {}
+  try { moveTo(b.x, b.y); } catch (_) {}
+  setTimeout(() => {
+    const off = Math.abs(outerWidth - b.w) > 8 || Math.abs(outerHeight - b.h) > 8;
+    if (off && tries < 3) placeWindow(b, tries + 1); else rememberBounds();
+  }, 400);
+}
+const isMaximised = () => !!document.fullscreenElement || (outerWidth >= screen.availWidth - 2 && outerHeight >= screen.availHeight - 2);
+function startInstalledWindow() {
+  if (canSizeWindow || isIOS || isAndroid) return;
+  canSizeWindow = true;
+  $("mCompact").hidden = false;
+  const start = () => setTimeout(() => { if (!isMaximised()) placeWindow(savedBounds() || compactBounds()); }, 150);
+  if (document.readyState === "complete") start(); else addEventListener("load", start, { once: true });
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (Date.now() - ownMoveAt > 1500) rememberBounds(); }, 600); });
+  addEventListener("pagehide", rememberBounds);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) rememberBounds(); });
+}
+if (standalone) startInstalledWindow();
+/* Installing from a tab: Chrome moves this same page into the app window without reloading it,
+   so the display mode changes after start. That is the case that left the first window big. */
+APP_MODES.forEach(q => q.addEventListener?.("change", () => {
+  if (!isInstalledMode() || standalone) return;
+  standalone = true;
+  document.documentElement.classList.add("standalone");
+  startInstalledWindow(); updateInstallUI();
+}));
+$("mCompact").addEventListener("click", () => { setMenu(false); placeWindow(compactBounds()); });
+
+/* ---------- Float on top (Document Picture-in-Picture, Chrome and Edge desktop) ---------- */
+let pipWin = null;
+const canFloat = "documentPictureInPicture" in window && !isIOS && !isAndroid;
+$("floatBtn").hidden = !canFloat; $("mFloat").hidden = !canFloat;
+function setFloatUI(on) {
+  $("floatBtn").setAttribute("aria-pressed", String(on));
+  $("floatBtn").setAttribute("aria-label", on ? "Bring Jise back" : "Float on top");
+  $("floatBtn").title = on ? "Bring Jise back into its window" : "Float on top of other windows";
+  $("mFloat").querySelector(".t1").textContent = on ? "Stop floating" : "Float on top";
+}
+async function floatOnTop() {
+  if (pipWin) { pipWin.close(); return; }
+  let w;
+  try { w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 600 }); }
+  catch (_) { toast("This browser won't let Jise float right now."); return; }
+  const d = w.document;
+  d.documentElement.lang = "en"; d.documentElement.className = "pip"; d.documentElement.dataset.theme = state.theme;
+  d.title = "Jise";
+  const css = d.createElement("link"); css.rel = "stylesheet"; css.href = new URL("app.css", location.href).href;
+  const ready = new Promise(r => { css.onload = r; css.onerror = r; setTimeout(r, 1500); });
+  d.head.append(css);
+  await ready;
+  closeAllSheets();
+  const move = [...document.body.children].filter(n => n.id !== "floatNote" && n.tagName !== "SCRIPT");
+  d.body.append(...move);
+  doc = d; pipWin = w;
+  d.addEventListener("keydown", onDocKey); d.addEventListener("click", onDocClick);
+  document.getElementById("floatNote").hidden = false;
+  setFloatUI(true); applyTheme();
+  w.addEventListener("pagehide", bringBack, { once: true });
+}
+function closeAllSheets() { setMenu(false); if (openVeil) { openVeil === $("veil") ? closeSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); } }
+function bringBack() {
+  if (doc === document) return;
+  closeAllSheets();
+  const note = document.getElementById("floatNote");
+  [...doc.body.children].forEach(n => document.body.insertBefore(n, note));
+  doc = document; pipWin = null;
+  note.hidden = true;
+  setFloatUI(false); applyTheme();
+  $("floatBtn").focus({ preventScroll: true });
+}
+$("floatBtn").addEventListener("click", floatOnTop);
+$("mFloat").addEventListener("click", () => { setMenu(false); floatOnTop(); });
+document.getElementById("bringBack").addEventListener("click", () => { if (pipWin) pipWin.close(); else bringBack(); });
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }

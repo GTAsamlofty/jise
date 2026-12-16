@@ -36,8 +36,19 @@ The easiest way: press **Install** in the tip at the bottom of Jise (or **Instal
 - **Safari:** open the page, then choose **File > Add to Dock**.
 - **Chrome or Edge:** open the page, then click the install icon in the address bar (or use **Install app** in the "…" menu).
 
-It opens in its own small window and works without internet.
+Installed, Jise is just the panel: a small window in the top-right corner of your screen, with nothing
+around it. Drag it by the top bar. Resize or move it and it opens the same way next time. To get the
+small size back, choose **Compact window** in the "…" menu. It works without internet.
 On a phone, use **Share > Add to Home Screen** (iPhone) or **Install app** (Android).
+
+## Float on top
+
+In Chrome and Edge on a computer, press the pin button at the top of Jise (or **Float on top** in the
+"…" menu). Jise moves into a small window that stays above your other windows, so you can see your list
+while you work in other apps. It floats while the Jise window or tab it came from stays open (you can
+minimise that one). Close the floating window, or press **Bring it back**, and Jise returns to its window.
+
+Safari, Firefox and phones can't do this, so the button doesn't show there.
 
 ## Your data stays with you
 
