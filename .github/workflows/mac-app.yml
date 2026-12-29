@@ -1,0 +1,60 @@
+name: Mac app
+on:
+  workflow_dispatch:
+  push:
+    paths: ["desktop/**", "app.js", "app.css", "index.html", "icons/**", ".github/workflows/mac-app.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: mac-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+          restore-keys: mac-
+      - run: npm ci
+        working-directory: desktop
+      - name: Build for Apple silicon and Intel
+        run: npx tauri build --target universal-apple-darwin
+        working-directory: desktop
+      - name: Install from the DMG and open it
+        run: |
+          mkdir -p out
+          cp desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/Jise.dmg
+          hdiutil attach out/Jise.dmg -mountpoint /tmp/jise-dmg -nobrowse -quiet
+          ls -la /tmp/jise-dmg
+          cp -R /tmp/jise-dmg/Jise.app /Applications/
+          hdiutil detach /tmp/jise-dmg -quiet
+          codesign --verify --deep --strict --verbose=2 /Applications/Jise.app
+          lipo -archs /Applications/Jise.app/Contents/MacOS/*
+          data="$HOME/Library/Application Support/io.github.gtasamlofty.jise"
+          mkdir -p "$data"
+          late=$(date -v-40d +%F)
+          echo '{"version":1,"theme":"editorial","setup":true,"preset":"films","projects":[{"id":"a","name":"From the file","date":"'$late'","items":[{"id":"i","label":"Highlight","from":14,"to":21}]}]}' > "$data/jise.json"
+          mkdir -p shots
+          open /Applications/Jise.app
+          sleep 8
+          screencapture -x shots/1-open.png
+          pgrep -x jise || pgrep -x Jise
+          open -a Finder; sleep 2
+          screencapture -x shots/2-clicked-away.png
+          open /Applications/Jise.app; sleep 2
+          screencapture -x shots/3-opened-again.png
+          pgrep -x jise || pgrep -x Jise
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots }
+      - uses: actions/upload-artifact@v4
+        with: { name: Jise-mac, path: out/Jise.dmg }

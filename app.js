@@ -12,6 +12,9 @@ const MAX_IMPORT_BYTES = 5e6;
    formAction: "https://docs.google.com/forms/d/e/<FORM_ID>/formResponse"; email/type/source: the entry IDs ("123" or "entry.123"). */
 const SIGNUP = { formAction: "https://docs.google.com/forms/d/e/1FAIpQLSc-Yhyb_e8TGrldFM2R-9ha968rBdGqWTzCIbQGZTQgnBib5g/formResponse", email: "1811886002", type: "1302874928", source: "970626188" };
 const SIGNUP_KEY = "jise.signup";
+/* Set only inside the Mac app (see desktop/). Everything else is the same page as the website. */
+const MAC = window.__JISE_APP__ || null;
+const mac = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
 
 /* ---------- Presets: wording + default deliverables (days after the project date) ---------- */
 const PRESETS = {
@@ -132,7 +135,8 @@ function normalize(raw) {
 }
 function load() {
   let raw = null;
-  try { raw = localStorage.getItem(KEY); } catch (e) { return fresh(); }
+  try { raw = localStorage.getItem(KEY); } catch (e) { if (!MAC) return fresh(); }
+  if (!raw && MAC) raw = MAC.saved; // the Mac app also keeps the list as a file
   if (!raw) return fresh();
   try { return normalize(JSON.parse(raw)); }
   catch (e) { try { localStorage.setItem(KEY + ".unreadable", raw); } catch (_) {} return fresh(); }
@@ -141,6 +145,7 @@ let state = load();
 let saveFailedAt = 0;
 function save() {
   state.version = VERSION;
+  if (MAC) mac("mirror", { data: JSON.stringify(state) }).catch(() => {});
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
   catch (e) { saveFailedAt = Date.now(); toast("Couldn't save on this device. Storage may be full or turned off.", null, true); return false; }
 }
@@ -244,7 +249,7 @@ function render() {
   ["counts", "list", "footer", "addBtn"].forEach(id => ($(id).hidden = !setup));
   if (typeof updateInstallUI === "function" && installReady) updateInstallUI();
   $("today").textContent = today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-  if (!setup) { renderWelcome(); return; }
+  if (!setup) { setMacCount(0); renderWelcome(); return; }
   if (!state.projects.length) filter = null;
   const rows = state.projects.map(p => ({ p, x: parts(p) }));
   const tally = { late: 0, due: 0, wait: 0, ok: 0 };
@@ -257,6 +262,7 @@ function render() {
     }
   }
   prevCounts = tally;
+  setMacCount(tally.late);
   doc.querySelectorAll(".cnt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
   const rank = r => r.x.length ? Math.min(...r.x.map(s => RANK[s.cls])) : 2;
   // Soonest due date among the steps that put the project in its group (or that match the filter); no date goes last.
@@ -288,6 +294,8 @@ function render() {
   }).join("");
   prevSt = next;
 }
+let macCount = null;
+function setMacCount(n) { if (MAC && n !== macCount) { macCount = n; mac("set_count", { late: n }).catch(() => {}); } }
 function renderWelcome() {
   if ($("choices").childElementCount) return;
   $("choices").innerHTML = Object.entries(PRESETS).map(([k, p]) =>
@@ -381,7 +389,8 @@ function onDocKey(e) {
     if (e.key === "Escape") {
       if (menu.classList.contains("on")) { setMenu(false); return; }
       if (!$("step2").hidden) { e.preventDefault(); startWith(pendingPreset); return; }
-      if (state.setup && showAll()) e.preventDefault();
+      if (state.setup && showAll()) { e.preventDefault(); return; }
+      if (MAC) { e.preventDefault(); mac("hide_panel"); }
     }
     return;
   }
@@ -561,24 +570,39 @@ $("addType").addEventListener("click", () => {
   save(); drawSettings();
   const inp = $("types").querySelector(`.ty[data-i="${state.settings.types.length - 1}"] [data-k=label]`); inp.focus(); inp.select();
 });
-function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: "jise", exported: new Date().toISOString(), ...state }, null, 2)], { type: "application/json" });
+async function exportBackup() {
+  const text = JSON.stringify({ app: "jise", exported: new Date().toISOString(), ...state }, null, 2), name = "jise-backup-" + ymd(new Date()) + ".json";
+  if (MAC) {
+    try { if (!(await mac("save_backup", { name, contents: text }))) return; } catch (_) { toast("Couldn't save the backup there. Try another folder."); return; }
+    backedUp("Backup saved"); return;
+  }
+  const blob = new Blob([text], { type: "application/json" });
   const a = doc.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "jise-backup-" + ymd(new Date()) + ".json";
+  a.href = URL.createObjectURL(blob); a.download = name;
   doc.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  markBackedUp(); $("backupInfo").textContent = backupText(); render();
-  toast("Backup saved to your downloads");
+  backedUp("Backup saved to your downloads");
+}
+function backedUp(msg) { markBackedUp(); $("backupInfo").textContent = backupText(); render(); toast(msg); }
+async function pickBackup() {
+  if (!MAC) { $("importFile").click(); return; }
+  let text;
+  try { text = await mac("open_backup"); } catch (e) { toast(e === "too big" ? "That file is too big to be a Jise backup." : "Couldn't read that file."); return; }
+  if (text != null) importText(text);
 }
 $("exportBtn").addEventListener("click", exportBackup);
 $("instExport").addEventListener("click", exportBackup);
-$("importBtn").addEventListener("click", () => $("importFile").click());
-$("welcomeImport").addEventListener("click", () => $("importFile").click());
+$("importBtn").addEventListener("click", pickBackup);
+$("welcomeImport").addEventListener("click", pickBackup);
 $("importFile").addEventListener("change", async e => {
   const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
-  let data = null;
   if (f.size > MAX_IMPORT_BYTES) { toast("That file is too big to be a Jise backup."); return; }
-  try { data = JSON.parse(await f.text()); } catch (_) { data = null; }
+  let text = ""; try { text = await f.text(); } catch (_) {}
+  importText(text);
+});
+function importText(text) {
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) { data = null; }
   if (!data || typeof data !== "object" || !(Array.isArray(data.projects) || data.settings)) { toast("That file isn't a Jise backup."); return; }
   const before = state, memBefore = backupMem();
   state = normalize(data); state.setup = true;
@@ -586,7 +610,7 @@ $("importFile").addEventListener("change", async e => {
   setBackupMem({ since: Date.now() }); markBackedUp(made <= Date.now() ? made : Date.now());
   save(); applyTheme(); drawSettings(); render(); keepStorage();
   toast("Backup loaded, " + plural(state.projects.length, "project"), () => { state = before; setBackupMem(memBefore); save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
-});
+}
 $("wipeBtn").addEventListener("click", () => {
   if (!armed($("wipeBtn"), "Clear all data", "Tap again to clear everything")) return;
   const before = state, memBefore = backupMem();
@@ -600,7 +624,7 @@ $("wipeBtn").addEventListener("click", () => {
 /* ---------- Install and offline ---------- */
 const APP_MODES = ["standalone", "window-controls-overlay", "minimal-ui"].map(m => matchMedia(`(display-mode: ${m})`));
 const isInstalledMode = () => APP_MODES.some(q => q.matches) || navigator.standalone === true;
-let standalone = isInstalledMode();
+let standalone = !!MAC || isInstalledMode();
 if (standalone) document.documentElement.classList.add("standalone");
 let installEvt = null;
 const INSTALL_KEY = "jise.install";
@@ -743,7 +767,7 @@ function startInstalledWindow() {
   addEventListener("pagehide", rememberBounds);
   document.addEventListener("visibilitychange", () => { if (document.hidden) rememberBounds(); });
 }
-if (standalone) startInstalledWindow();
+if (standalone && !MAC) startInstalledWindow();
 /* Installing from a tab: Chrome moves this same page into the app window without reloading it,
    so the display mode changes after start. That is the case that left the first window big. */
 APP_MODES.forEach(q => q.addEventListener?.("change", () => {
@@ -756,7 +780,7 @@ $("mCompact").addEventListener("click", () => { setMenu(false); placeWindow(comp
 
 /* ---------- Float on top (Document Picture-in-Picture, Chrome and Edge desktop) ---------- */
 let pipWin = null;
-const canFloat = "documentPictureInPicture" in window && !isIOS && !isAndroid;
+const canFloat = !!MAC || "documentPictureInPicture" in window && !isIOS && !isAndroid;
 $("floatBtn").hidden = !canFloat; $("mFloat").hidden = !canFloat;
 function setFloatUI(on) {
   $("floatBtn").setAttribute("aria-pressed", String(on));
@@ -764,7 +788,9 @@ function setFloatUI(on) {
   $("floatBtn").title = on ? "Bring Jise back into its window" : "Float on top of other windows";
   $("mFloat").querySelector(".t1").textContent = on ? "Stop floating" : "Float on top";
 }
+let pinned = false;
 async function floatOnTop() {
+  if (MAC) { pinned = !pinned; await mac("set_pinned", { on: pinned }); setPinUI(); return; }
   if (pipWin) { pipWin.close(); return; }
   let w;
   try { w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 600 }); }
@@ -799,7 +825,31 @@ function bringBack() {
 $("floatBtn").addEventListener("click", floatOnTop);
 $("mFloat").addEventListener("click", () => { setMenu(false); floatOnTop(); });
 document.getElementById("bringBack").addEventListener("click", () => { if (pipWin) pipWin.close(); else bringBack(); });
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
+/* ---------- Mac app: pin, start at login, quit, drag by the top bar ---------- */
+function setPinUI() {
+  const text = pinned ? "Stop keeping open" : "Keep open on top";
+  $("floatBtn").setAttribute("aria-pressed", String(pinned)); $("floatBtn").setAttribute("aria-label", text); $("floatBtn").title = text;
+  $("mFloat").querySelector(".t1").textContent = text;
+  $("mFloat").querySelector(".t2").textContent = "Stays above other windows when you click away.";
+}
+if (MAC) {
+  document.documentElement.classList.add("mac-app");
+  setPinUI();
+  const login = $("mLogin"); let atLogin = false;
+  const showLogin = on => { atLogin = on; login.setAttribute("aria-checked", String(on)); login.querySelector(".chk").innerHTML = on ? CHECK : ""; };
+  login.hidden = $("mQuit").hidden = false; showLogin(false);
+  mac("login_state").then(showLogin, () => {});
+  login.addEventListener("click", async () => {
+    setMenu(false);
+    try { await mac("set_login", { on: !atLogin }); showLogin(!atLogin); toast(atLogin ? "Jise will start when you log in" : "Jise won't start at login"); }
+    catch (_) { toast("Couldn't change that. Move Jise to Applications first."); }
+  });
+  $("mQuit").addEventListener("click", () => mac("quit"));
+  document.querySelector("header").addEventListener("mousedown", e => { if (e.button === 0 && !e.target.closest("button")) mac("drag"); });
+  document.querySelectorAll(".repo").forEach(a => a.addEventListener("click", e => { e.preventDefault(); mac("open_repo"); }));
+  addEventListener("jise:tick", () => checkDay());
+}
+if (!MAC && "serviceWorker" in navigator && location.protocol !== "file:") {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 

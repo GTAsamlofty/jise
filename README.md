@@ -50,6 +50,15 @@ minimise that one). Close the floating window, or press **Bring it back**, and J
 
 Safari, Firefox and phones can't do this, so the button doesn't show there.
 
+## Mac app (in testing)
+
+Jise is also being made into a Mac app that lives in the menu bar, with no browser needed. The code is in `desktop/`: it wraps
+the same screens with [Tauri](https://tauri.app). Click the icon to drop the list down, click away to hide it. The number beside
+the icon is how many things are overdue. The list is kept on your Mac, separate from the website's: use **Export backup** there
+and **Import backup** here to bring it over.
+
+To build it on a Mac with Node and Rust installed: `cd desktop && npm ci && npx tauri build`.
+
 ## Your data stays with you
 
 Your projects stay on this device. Email is optional.
