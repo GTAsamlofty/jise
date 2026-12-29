@@ -38,6 +38,7 @@
       <p class="lede">Pick one to start. You can change it later.</p>
       <div class="choices" id="choices"></div>
       <button type="button" class="link" id="welcomeImport">Have a backup? Import it</button>
+      <button type="button" class="link" id="welcomeMac" hidden>On a Mac? Get the app</button>
     </div>
     <div class="step" id="step2" hidden></div>
     <p class="fine" id="fineLine">Your projects stay on this device.</p>
@@ -53,8 +54,13 @@
 
   <section class="list" id="list" aria-label="Projects" hidden></section>
 
+  <div class="installbar" id="updateBar" role="region" aria-label="Update" hidden>
+    <span id="updateText"></span>
+    <button type="button" class="btn pri sm" id="updateGo">Download</button>
+    <button type="button" class="x" id="updateX" aria-label="Hide this message" title="Hide"><svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg></button>
+  </div>
   <div class="installbar" id="installBar" role="region" aria-label="Install" hidden>
-    <span>Keep Jise on your screen</span>
+    <span id="installText">Keep Jise on your screen</span>
     <button type="button" class="btn pri sm" id="installGo">Install</button>
     <button type="button" class="x" id="installX" aria-label="Hide this tip" title="Hide"><svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg></button>
   </div>
@@ -77,7 +83,7 @@
       <button role="menuitemradio" data-theme="frost"><span class="chk" aria-hidden="true"></span>Light frost</button>
       <div class="sep" role="separator"></div>
       <button role="menuitem" id="mQuit" hidden>Quit Jise</button>
-      <p class="about">Jise · Created by Sam Lofty<a class="repo" role="menuitem" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
+      <p class="about">Jise<span class="ver"></span> · Created by Sam Lofty<a class="repo" role="menuitem" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
     </div>
   </footer>
 </div>
@@ -125,9 +131,16 @@
       <button type="button" class="link" id="addType">+ Add a deliverable</button>
     </section>
 
+    <section class="grp" id="gAlerts" aria-labelledby="gAlertsT" hidden>
+      <h3 id="gAlertsT">Alerts</h3>
+      <label class="tick"><input type="checkbox" id="alertsOn" aria-describedby="alertsInfo"> Tell me about deadlines</label>
+      <p class="hint" id="alertsInfo"></p>
+      <button type="button" class="link" id="alertsTest">Send a test alert</button>
+    </section>
+
     <section class="grp" aria-labelledby="gData">
       <h3 id="gData">Your data</h3>
-      <p class="hint">Your projects stay on this device, in this browser. Make a backup now and then.</p>
+      <p class="hint">Your projects stay on this device<span id="inBrowser">, in this browser</span>. Make a backup now and then.</p>
       <p class="hint" id="backupInfo"></p>
       <div class="acts">
         <button type="button" class="btn" id="exportBtn">Export backup</button>
@@ -137,7 +150,7 @@
       <div class="acts"><button type="button" class="btn bad" id="wipeBtn">Clear all data</button></div>
     </section>
 
-    <p class="about">Jise · Created by Sam Lofty<a class="repo" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
+    <p class="about">Jise<span class="ver"></span> · Created by Sam Lofty<a class="repo" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
   </div>
 </div>
 
@@ -162,6 +175,27 @@
       <summary>Other browsers</summary>
       <dl id="instAll"></dl>
     </details>
+  </div>
+</div>
+
+<!-- The Mac app: download and first open -->
+<div class="veil" id="macVeil" hidden>
+  <div class="sheet" id="macSheet" role="dialog" aria-modal="true" aria-labelledby="macTitle">
+    <div class="sh-top"><h2 id="macTitle">Jise for Mac</h2><button type="button" class="btn" id="macDone">Done</button></div>
+    <p class="hint lede-strong">It lives at the top of your screen, by the clock. Free, for macOS 12.3 or later.</p>
+    <a class="btn pri" id="macGet" href="https://github.com/GTAsamlofty/jise/releases/latest/download/Jise.dmg">Download for Mac</a>
+    <ol class="steps">
+      <li>Open the download and drag Jise into Applications.</li>
+      <li>Open Jise. Your Mac will block it the first time: click “Done”.</li>
+      <li>Open System Settings, then Privacy &amp; Security. Scroll down and click “Open Anyway”.</li>
+      <li>Click the J by the clock.</li>
+      <li class="tip">You do this once. Macs ask because Jise isn't registered with Apple. The code is open for anyone to read.</li>
+    </ol>
+    <div class="move" id="macMove" hidden>
+      <p class="hint">The Mac app starts with an empty list. To bring your projects, export a backup here, then choose “Import it” in the app.</p>
+      <button type="button" class="btn" id="macExport">Export backup</button>
+    </div>
+    <button type="button" class="link" id="macBrowser">Install from the browser instead</button>
   </div>
 </div>
 

@@ -1,5 +1,5 @@
 /* Jise. Plain JavaScript, no build step, no network requests.
-   Everything is kept in localStorage on this device. */
+   Everything is kept in localStorage on this device. The Mac app also asks GitHub for its latest version number. */
 "use strict";
 (() => {
 const KEY = "deliverables.data";
@@ -115,11 +115,12 @@ function presetSettings(key) {
   const p = PRESETS[key];
   return { nameLabel: p.nameLabel, dateLabel: p.dateLabel, after: p.after, types: p.types.map(t => ({ id: uid(), optional: false, ...t })) };
 }
-function fresh() { return { version: VERSION, theme: "editorial", setup: false, preset: "films", settings: presetSettings("films"), projects: [] }; }
+function fresh() { return { version: VERSION, theme: "editorial", alerts: true, setup: false, preset: "films", settings: presetSettings("films"), projects: [] }; }
 function normalize(raw) {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const out = fresh();
   if (THEMES.includes(o.theme)) out.theme = o.theme;
+  out.alerts = o.alerts !== false;
   if (typeof o.preset === "string" && Object.hasOwn(PRESETS, o.preset)) out.preset = o.preset;
   const base = presetSettings(out.preset), st = o.settings && typeof o.settings === "object" ? o.settings : {};
   const types = Array.isArray(st.types) ? st.types.map(normType).filter(Boolean).slice(0, 20) : null;
@@ -145,7 +146,7 @@ let state = load();
 let saveFailedAt = 0;
 function save() {
   state.version = VERSION;
-  if (MAC) mac("mirror", { data: JSON.stringify(state) }).catch(() => {});
+  if (MAC) { mac("mirror", { data: JSON.stringify(state) }).catch(() => {}); syncAlerts(); }
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
   catch (e) { saveFailedAt = Date.now(); toast("Couldn't save on this device. Storage may be full or turned off.", null, true); return false; }
 }
@@ -226,6 +227,36 @@ function status(p, it) {
 function lateShort(n) { return n < 60 ? n + "d" : n < 730 ? Math.round(n / 30.44) + "mo" : Math.floor(n / 365.25) + "y"; }
 const RANK = { late: 0, due: 1, wait: 2, ok: 3 };
 const parts = p => p.items.map(it => ({ it, ...status(p, it) }));
+
+/* ---------- Deadline alerts (Mac app) ----------
+   The day before a step is due and the day after, at 9. The whole list is handed to macOS each time it
+   changes, and macOS shows them even if Jise is closed. */
+const ALERT_HOUR = 9, ALERT_MAX = 60, ALERTS_PER_DAY = 3; // macOS keeps at most 64
+function alertList(now = new Date()) {
+  const days = new Map();
+  const put = (day, a) => { const at = new Date(day); at.setHours(ALERT_HOUR); if (at <= now) return; const k = ymd(day); if (!days.has(k)) days.set(k, []); days.get(k).push(a); };
+  for (const p of realProjects()) for (const it of p.items) {
+    const end = !it.done && status(p, it).end; if (!end) continue;
+    const id = p.id + "." + it.id;
+    put(add(end, -1), { id: id + ".soon", late: false, title: "Due tomorrow: " + p.name, body: it.label });
+    put(add(end, 1), { id: id + ".late", late: true, title: "Overdue: " + p.name, body: it.label + " was due " + fmt(end) });
+  }
+  return [...days].sort((a, b) => a[0].localeCompare(b[0])).flatMap(([k, list]) => {
+    const [year, month, day] = k.split("-").map(Number), at = { year, month, day, hour: ALERT_HOUR };
+    if (list.length <= ALERTS_PER_DAY) return list.map(({ id, title, body }) => ({ id, title, body, ...at }));
+    const late = list.filter(a => a.late).length, soon = list.length - late;
+    return [{ id: "day." + k, title: list.length + " things need you", body: [late && late + " overdue", soon && soon + " due tomorrow"].filter(Boolean).join(", "), ...at }];
+  }).slice(0, ALERT_MAX);
+}
+let alertsSent = "";
+function syncAlerts() {
+  if (!MAC) return;
+  const list = state.alerts ? alertList() : [], key = JSON.stringify(list);
+  if (key === alertsSent) return;
+  alertsSent = key;
+  if (list.length) mac("ask_alerts").catch(() => {}); // macOS asks the person once, then remembers
+  mac("set_alerts", { list }).catch(() => { alertsSent = ""; });
+}
 
 /* ---------- Main render ---------- */
 let filter = null, prevCounts = null, prevSt = {}, installReady = false; // filter is never saved: every launch shows everything
@@ -529,6 +560,7 @@ function drawSettings() {
       <input class="in" type="number" inputmode="numeric" min="0" max="3650" data-k="to" value="${t.to ?? ""}" aria-label="${esc(t.label)}: latest, days after ${esc(state.settings.after)}"> days after ${esc(state.settings.after)}</div></div>`).join("") +
     '<p class="hint">Optional ones are not added to new projects; add them when needed. Leave the days empty to pick a date for each project.</p>';
   $("backupInfo").textContent = backupText();
+  drawAlerts();
   applyTheme();
 }
 function openSettings() { drawSettings(); disarm($("wipeBtn"), "Clear all data"); showVeil($("setVeil"), $("setDone")); }
@@ -716,13 +748,26 @@ $("instCopy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(link); $("instCopied").textContent = "Link copied."; }
   catch (_) { $("instCopied").textContent = link; }
 });
-async function startInstall() {
+const onMac = /Macintosh/.test(ua) && !isIOS && !MAC;
+function openMacSheet() { $("macMove").hidden = !realProjects().length; $("macBrowser").hidden = standalone; showVeil($("macVeil"), $("macGet")); }
+$("macDone").addEventListener("click", () => hideVeil($("macVeil")));
+$("macVeil").addEventListener("click", e => { if (e.target === $("macVeil")) hideVeil($("macVeil")); });
+$("macExport").addEventListener("click", exportBackup);
+$("macBrowser").addEventListener("click", () => { hideVeil($("macVeil")); browserInstall(); });
+$("welcomeMac").hidden = !onMac; $("welcomeMac").addEventListener("click", openMacSheet);
+function startInstall() { if (onMac) openMacSheet(); else browserInstall(); }
+async function browserInstall() {
   if (!installEvt) { openInstallSteps(); return; }
   const evt = installEvt; installEvt = null;
   try { evt.prompt(); const r = await evt.userChoice; if (r && r.outcome === "accepted") onInstalled(); } catch (_) { openInstallSteps(); }
 }
 function onInstalled() { remember({ installed: true }); updateInstallUI(); toast("Installed. Open Jise from your apps."); }
 function updateInstallUI() {
+  if (onMac) { // offer the Mac app instead of the browser's install
+    $("installText").textContent = "Jise is now a Mac app"; $("installGo").textContent = "Get it"; $("mInstall").textContent = "Get the Mac app";
+    $("installBar").hidden = !!(installMem().macHidden || !state.setup);
+    return;
+  }
   const m = installMem(), hide = standalone || m.installed;
   $("mInstall").hidden = !!hide;
   $("installBar").hidden = !!(hide || m.dismissed || !state.setup);
@@ -731,7 +776,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = 
 addEventListener("appinstalled", () => { installEvt = null; if (!installMem().installed) onInstalled(); });
 $("mInstall").addEventListener("click", () => { setMenu(false); startInstall(); });
 $("installGo").addEventListener("click", startInstall);
-$("installX").addEventListener("click", () => { remember({ dismissed: true }); updateInstallUI(); toast("Hidden. Install any time from the \u2026 menu."); moreBtn.focus(); });
+$("installX").addEventListener("click", () => { remember(onMac ? { macHidden: true } : { dismissed: true }); updateInstallUI(); toast("Hidden. Install any time from the \u2026 menu."); moreBtn.focus(); });
 
 /* ---------- Installed window: small, top right, and remembered ----------
    Why the first version did nothing: it ran before the window had its final size, only when it was
@@ -847,14 +892,54 @@ if (MAC) {
   $("mQuit").addEventListener("click", () => mac("quit"));
   document.querySelector("header").addEventListener("mousedown", e => { if (e.button === 0 && !e.target.closest("button")) mac("drag"); });
   document.querySelectorAll(".repo").forEach(a => a.addEventListener("click", e => { e.preventDefault(); mac("open_repo"); }));
-  addEventListener("jise:tick", () => checkDay());
+  addEventListener("jise:tick", () => { checkDay(); checkUpdate(); });
+  $("gAlerts").hidden = false; $("inBrowser").hidden = true;
+  $("alertsOn").addEventListener("change", e => { state.alerts = e.target.checked; save(); drawAlerts(); });
+  $("alertsTest").addEventListener("click", async () => { try { await mac("ask_alerts"); await mac("test_alert"); } catch (_) {} setTimeout(drawAlerts, 1500); });
+  $("updateGo").addEventListener("click", () => { mac("download_update"); toast("Open the download, then drag Jise to Applications and replace the old one."); });
+  $("updateX").addEventListener("click", () => { setUpdateMem({ ...updateMem(), hide: updateMem().latest }); showUpdate(); moreBtn.focus(); });
+  document.querySelectorAll(".ver").forEach(e => { e.textContent = " " + MAC.version; });
+}
+async function drawAlerts() {
+  if (!MAC) return;
+  $("alertsOn").checked = state.alerts; $("alertsTest").hidden = !state.alerts;
+  let s = "ask"; try { s = await mac("alerts_state"); } catch (_) {}
+  $("alertsInfo").textContent = state.alerts && s === "off" ? "macOS is blocking them. Open System Settings, Notifications, Jise and allow them."
+    : "The day before something is due, and when it becomes overdue. At 9 in the morning.";
+}
+
+/* ---------- Mac app: is there a newer version? Asks GitHub once a day and sends nothing about you ---------- */
+const UPDATE_KEY = "jise.update"; // { at: last check, latest: "1.2.0", hide: version the person closed the message for }
+const updateMem = () => { try { return JSON.parse(localStorage.getItem(UPDATE_KEY) || "null") || {}; } catch (_) { return {}; } };
+const setUpdateMem = o => { try { localStorage.setItem(UPDATE_KEY, JSON.stringify(o)); } catch (_) {} };
+function newer(a, b) { // is version a after version b?
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function showUpdate() {
+  const m = updateMem(), on = !!m.latest && newer(m.latest, MAC.version) && m.hide !== m.latest;
+  $("updateBar").hidden = !on;
+  if (on) $("updateText").textContent = "Update available: Jise " + m.latest;
+}
+async function checkUpdate() {
+  const m = updateMem();
+  if (Math.abs(Date.now() - (m.at || 0)) >= DAY) {
+    setUpdateMem({ ...m, at: Date.now() });
+    try {
+      const r = await fetch("https://api.github.com/repos/GTAsamlofty/jise/releases/latest", { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+      const v = r.ok && /^v?(\d+\.\d+\.\d+)$/.exec((await r.json()).tag_name);
+      if (v) setUpdateMem({ ...updateMem(), latest: v[1] });
+    } catch (_) { setUpdateMem({ ...updateMem(), at: Date.now() - DAY + 36e5 }); } // offline: try again in an hour
+  }
+  showUpdate();
 }
 if (!MAC && "serviceWorker" in navigator && location.protocol !== "file:") {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 
 /* ---------- Day change: checked once a minute and when the window comes back ---------- */
-function checkDay() { const t = new Date(); t.setHours(0, 0, 0, 0); if (t.getTime() !== today.getTime()) { today = t; render(); } }
+function checkDay() { const t = new Date(); t.setHours(0, 0, 0, 0); if (t.getTime() !== today.getTime()) { today = t; render(); syncAlerts(); } }
 setInterval(checkDay, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkDay(); });
 addEventListener("storage", e => { if (e.key === KEY) { state = load(); applyTheme(); render(); } });
@@ -922,5 +1007,6 @@ document.querySelectorAll(".repo").forEach(a => { if (/^https:\/\//.test(REPO_UR
 installReady = true;
 applyTheme();
 render();
+if (MAC) { syncAlerts(); checkUpdate(); }
 if (!isFirefox) keepStorage(); // Firefox asks the person, so there it waits until they save a project
 })();

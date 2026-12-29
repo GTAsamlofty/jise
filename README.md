@@ -50,13 +50,22 @@ minimise that one). Close the floating window, or press **Bring it back**, and J
 
 Safari, Firefox and phones can't do this, so the button doesn't show there.
 
-## Mac app (in testing)
+## Mac app
 
-Jise is also being made into a Mac app that lives in the menu bar, with no browser needed. The code is in `desktop/`: it wraps
-the same screens with [Tauri](https://tauri.app). Click the icon to drop the list down, click away to hide it. The number beside
-the icon is how many things are overdue. The list is kept on your Mac, separate from the website's: use **Export backup** there
-and **Import backup** here to bring it over.
+**[Download Jise for Mac](https://github.com/GTAsamlofty/jise/releases/latest/download/Jise.dmg)** (free, macOS 12.3 or later)
 
+It lives in the menu bar, by the clock, with no browser needed. Click the J to drop the list down, click away to hide it. The number
+beside it is how many things are overdue. It tells you the day before something is due and when it becomes overdue, and shows a
+message when there is a newer version.
+
+1. Open the download and drag Jise into Applications.
+2. Open Jise. Your Mac blocks it the first time, because Jise isn't registered with Apple. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+4. Click the **J** by the clock.
+
+The Mac app keeps its own list on your Mac. To bring your list from the website, use **Export backup** there and **Import it** here.
+
+The code is in `desktop/`: it wraps the same screens with [Tauri](https://tauri.app).
 To build it on a Mac with Node and Rust installed: `cd desktop && npm ci && npx tauri build`.
 
 ## Your data stays with you
@@ -66,11 +75,14 @@ Your projects stay on this device. Email is optional.
 Your projects, dates and notes are saved in your browser, on your device only. There is no account,
 no server for your data and no analytics.
 
-The only thing Jise can ever send is the optional sign-up. When you first open it, you can leave your
+The website can only ever send one thing: the optional sign-up. When you first open it, you can leave your
 email to hear about new tools, or skip. If you type your email and press **Keep me posted**, two things
 are sent: the email you typed and which starting type you picked (films, photos, content or anything).
 They go to a Google Form owned by the author. If you skip, nothing is sent. To be removed, reply to any
 email or open an issue on the repository. Nothing else is ever sent.
+
+The Mac app also asks GitHub once a day for the number of its latest version. That request says nothing about you or your list.
+Alerts are made on your Mac and never leave it.
 
 Because your projects never leave your device, clearing your browser data also clears your list. **Back it up now and then:**
 open "…" > **Settings** > **Export backup** to save a small file. **Import backup** puts it back,

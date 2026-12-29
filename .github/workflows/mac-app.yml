@@ -2,6 +2,8 @@ name: Mac app
 on:
   workflow_dispatch:
   push:
+    branches: ["**"]
+    tags: ["v*"]
     paths: ["desktop/**", "app.js", "app.css", "index.html", "icons/**", ".github/workflows/mac-app.yml"]
 permissions:
   contents: read
@@ -41,10 +43,11 @@ jobs:
           lipo -archs /Applications/Jise.app/Contents/MacOS/*
           data="$HOME/Library/Application Support/io.github.gtasamlofty.jise"
           mkdir -p "$data"
-          late=$(date -v-40d +%F)
-          echo '{"version":1,"theme":"editorial","setup":true,"preset":"films","projects":[{"id":"a","name":"From the file","date":"'$late'","items":[{"id":"i","label":"Highlight","from":14,"to":21}]}]}' > "$data/jise.json"
+          late=$(date -v-40d +%F); soon=$(date -v+5d +%F)
+          echo '{"version":1,"theme":"editorial","setup":true,"preset":"films","projects":[{"id":"a","name":"From the file","date":"'$late'","items":[{"id":"i","label":"Highlight","from":14,"to":21}]},{"id":"b","name":"Due soon","items":[{"id":"j","label":"Reels","by":"'$soon'"}]}]}' > "$data/jise.json"
           mkdir -p shots
-          open /Applications/Jise.app
+          touch /tmp/jise.err
+          open --stderr /tmp/jise.err /Applications/Jise.app
           sleep 8
           screencapture -x shots/1-open.png
           pgrep -x jise || pgrep -x Jise
@@ -52,12 +55,24 @@ jobs:
           screencapture -x shots/2-clicked-away.png
           open /Applications/Jise.app; sleep 2
           screencapture -x shots/3-opened-again.png
-          # Click the menu bar icon itself: closes the panel, then opens it.
+          # Click the menu bar icon itself: closes the panel, then opens it. The panel is centred under the icon.
+          swift - > /tmp/icon.txt <<'S' || true
+          import CoreGraphics
+          import Foundation
+          let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+          for w in all where (w["kCGWindowOwnerName"] as? String)?.lowercased() == "jise" {
+            if let b = w["kCGWindowBounds"] as? [String: Double], let h = b["Height"], h < 40, h > 10, let x = b["X"], let wide = b["Width"], wide < 200 { print(Int(x + wide / 2)); break }
+          }
+          S
+          x=$(cat /tmp/icon.txt); x=${x:-778}; echo "icon at $x"
           HOMEBREW_NO_AUTO_UPDATE=1 brew install -q cliclick || true
-          cliclick c:778,12 || true; sleep 2
+          cliclick "c:$x,12" || true; sleep 2
           screencapture -x shots/4-icon-clicked.png
-          cliclick c:778,12 || true; sleep 2
+          cliclick "c:$x,12" || true; sleep 2
           screencapture -x shots/5-icon-clicked-again.png
+          # Did macOS accept the request to show alerts? (Its own question is in the first screenshot.)
+          if grep 'alerts:' /tmp/jise.err; then echo "::error::macOS refused alerts: $(grep -m1 'alerts:' /tmp/jise.err)"; exit 1; fi
+          echo "::notice::macOS accepted the request for alerts"
           # Jise belongs in the menu bar only: the Dock must not have picked it up.
           if defaults read com.apple.dock recent-apps | grep -i jise; then echo "::error::Jise is in the Dock"; exit 1; fi
           echo "::notice::Jise is not in the Dock"
@@ -67,3 +82,20 @@ jobs:
         with: { name: screenshots, path: shots }
       - uses: actions/upload-artifact@v4
         with: { name: Jise-mac, path: out/Jise.dmg }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Jise-mac }
+      - name: Publish the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [ "$TAG" = "v$(jq -r .version desktop/src-tauri/tauri.conf.json)" ] || { echo "::error::Tag and app version differ"; exit 1; }
+          gh release create "$TAG" Jise.dmg --verify-tag --title "Jise ${TAG#v}" --generate-notes

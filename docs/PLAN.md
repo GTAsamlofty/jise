@@ -21,7 +21,7 @@
 - One the day before a step is due, and one when it becomes overdue. They arrive at 9 in the morning.
 - "Due" means the promised date, or the end of the usual range if no date was promised.
 - Nothing for delivered steps, samples, or steps without a date. The same alert never comes twice.
-- If the Mac was asleep or Jise was closed at 9, they come the next time it is running.
+- macOS holds the alerts, so they arrive even if Jise is closed. If the Mac was asleep at 9, they come when it wakes.
 - If more than three would arrive together, they become one.
 - They can be turned off in Settings.
 

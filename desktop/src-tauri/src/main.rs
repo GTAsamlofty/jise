@@ -2,6 +2,8 @@
 // The screens are the web app (index.html, app.js, app.css); this file is the Mac part around them.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alerts;
+
 use std::{
     fs,
     path::PathBuf,
@@ -24,6 +26,7 @@ const WIDTH: f64 = 380.0;
 const HEIGHT: f64 = 620.0;
 const MAX_BACKUP_BYTES: u64 = 5_000_000;
 const REPO: &str = "https://github.com/GTAsamlofty/jise";
+const DOWNLOAD: &str = "https://github.com/GTAsamlofty/jise/releases/latest/download/Jise.dmg";
 
 #[derive(Default)]
 struct Panel {
@@ -125,10 +128,39 @@ fn drag(window: WebviewWindow) {
     let _ = window.start_dragging();
 }
 
+fn open_in_browser(url: &str) {
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let _ = std::process::Command::new(opener).arg(url).spawn();
+}
+
 #[tauri::command]
 fn open_repo() {
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let _ = std::process::Command::new(opener).arg(REPO).spawn();
+    open_in_browser(REPO);
+}
+
+#[tauri::command]
+fn download_update() {
+    open_in_browser(DOWNLOAD);
+}
+
+#[tauri::command]
+fn set_alerts(list: Vec<alerts::Alert>) {
+    alerts::replace(&list);
+}
+
+#[tauri::command]
+fn ask_alerts() {
+    alerts::ask();
+}
+
+#[tauri::command(async)]
+fn alerts_state() -> &'static str {
+    alerts::state()
+}
+
+#[tauri::command]
+fn test_alert() {
+    alerts::test();
 }
 
 #[tauri::command]
@@ -189,9 +221,12 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--at-login"])))
         .manage(Panel::default())
         .invoke_handler(tauri::generate_handler![
-            mirror, set_count, set_pinned, hide_panel, drag, open_repo, quit, login_state, set_login, save_backup, open_backup
+            mirror, set_count, set_pinned, hide_panel, drag, open_repo, quit, login_state, set_login, save_backup, open_backup,
+            download_update, set_alerts, ask_alerts, alerts_state, test_alert
         ])
         .setup(|app| {
+            alerts::start(app.handle().clone());
+
             let open = MenuItem::with_id(app, "open", "Open Jise", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Jise", true, None::<&str>)?;
             TrayIconBuilder::with_id("jise")
@@ -224,7 +259,7 @@ fn main() {
                 .visible_on_all_workspaces(true)
                 .skip_taskbar(true)
                 .visible(false)
-                .initialization_script(format!("window.__JISE_APP__ = {};", serde_json::json!({ "saved": saved })))
+                .initialization_script(format!("window.__JISE_APP__ = {};", serde_json::json!({ "saved": saved, "version": env!("CARGO_PKG_VERSION") })))
                 .build()?;
             #[cfg(target_os = "macos")]
             over_full_screen_apps(&w);
