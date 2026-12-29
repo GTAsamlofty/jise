@@ -183,7 +183,8 @@ fn open_backup(window: WebviewWindow) -> Result<Option<String>, String> {
 /* ---------- Start ---------- */
 
 fn main() {
-    let app = tauri::Builder::default()
+    #[allow(unused_mut)]
+    let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--at-login"])))
         .manage(Panel::default())
@@ -191,9 +192,6 @@ fn main() {
             mirror, set_count, set_pinned, hide_panel, drag, open_repo, quit, login_state, set_login, save_backup, open_backup
         ])
         .setup(|app| {
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory); // menu bar only, no Dock icon
-
             let open = MenuItem::with_id(app, "open", "Open Jise", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Jise", true, None::<&str>)?;
             TrayIconBuilder::with_id("jise")
@@ -263,6 +261,10 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("Jise could not start");
+
+    // Menu bar only, no Dock icon. Set before the app starts: any later and it is briefly a normal app, which the Dock remembers.
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
     app.run(|_app, _event| {
         // Opening Jise again from Applications shows the panel.

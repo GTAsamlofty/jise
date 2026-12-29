@@ -1498,7 +1498,7 @@ dependencies = [
 
 [[package]]
 name = "jise"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "objc2-app-kit",
  "serde_json",

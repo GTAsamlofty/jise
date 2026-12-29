@@ -1,6 +1,6 @@
 [package]
 name = "jise"
-version = "0.1.1"
+version = "0.1.2"
 description = "Keep every promise you owe a client."
 authors = ["Sam Lofty"]
 license = "MIT"

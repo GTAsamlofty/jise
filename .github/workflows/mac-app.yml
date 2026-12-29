@@ -58,6 +58,9 @@ jobs:
           screencapture -x shots/4-icon-clicked.png
           cliclick c:778,12 || true; sleep 2
           screencapture -x shots/5-icon-clicked-again.png
+          # Jise belongs in the menu bar only: the Dock must not have picked it up.
+          if defaults read com.apple.dock recent-apps | grep -i jise; then echo "::error::Jise is in the Dock"; exit 1; fi
+          echo "::notice::Jise is not in the Dock"
           pgrep -x jise || pgrep -x Jise
       - uses: actions/upload-artifact@v4
         if: always()
