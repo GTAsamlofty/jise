@@ -65,7 +65,11 @@ email or open an issue on the repository. Nothing else is ever sent.
 
 Because your projects never leave your device, clearing your browser data also clears your list. **Back it up now and then:**
 open "…" > **Settings** > **Export backup** to save a small file. **Import backup** puts it back,
-on the same device or a new one.
+on the same device or a new one. Jise reminds you when it has been a while, and asks your browser not to
+clear the list on its own.
+
+**Installing from Safari?** On iPhone, iPad and Mac, the installed app keeps its own list, separate from Safari.
+Export a backup in Safari first, then choose **Import it** on the installed app's first screen.
 
 ## Run it yourself
 
@@ -80,7 +84,7 @@ Then open http://localhost:8000. To publish, push the folder to a GitHub reposit
 To show the "View on GitHub" link in the app, set `REPO_URL` at the top of `app.js`.
 
 Files: `index.html`, `app.css`, `app.js`, `manifest.webmanifest`, `sw.js` (offline cache), `icons/`.
-When you change a file, bump `CACHE` in `sw.js` (for example `jise-v4`) so installed copies pick it up.
+When you change a file, bump `CACHE` in `sw.js` (for example `jise-v9`) so installed copies pick it up.
 
 ## Licence
 

@@ -37,6 +37,7 @@
       <h2 id="wTitle">What do you deliver?</h2>
       <p class="lede">Pick one to start. You can change it later.</p>
       <div class="choices" id="choices"></div>
+      <button type="button" class="link" id="welcomeImport">Have a backup? Import it</button>
     </div>
     <div class="step" id="step2" hidden></div>
     <p class="fine" id="fineLine">Your projects stay on this device.</p>
@@ -125,6 +126,7 @@
     <section class="grp" aria-labelledby="gData">
       <h3 id="gData">Your data</h3>
       <p class="hint">Your projects stay on this device, in this browser. Make a backup now and then.</p>
+      <p class="hint" id="backupInfo"></p>
       <div class="acts">
         <button type="button" class="btn" id="exportBtn">Export backup</button>
         <button type="button" class="btn" id="importBtn">Import backup</button>
@@ -147,6 +149,10 @@
   <div class="sheet" id="instSheet" role="dialog" aria-modal="true" aria-labelledby="instTitle">
     <div class="sh-top"><h2 id="instTitle">Install Jise</h2><button type="button" class="btn" id="instDone">Done</button></div>
     <p class="hint lede-strong" id="instLede"></p>
+    <div class="move" id="instMove" hidden>
+      <p class="hint">The installed app starts with an empty list. To bring your projects, export a backup first, then choose “Import it” when you open the app.</p>
+      <button type="button" class="btn" id="instExport">Export backup</button>
+    </div>
     <div class="where-wrap" id="instWhere"></div>
     <ol class="steps" id="instSteps"></ol>
     <div class="acts" id="instCopyRow" hidden><button type="button" class="btn" id="instCopy">Copy link</button><span class="hint" id="instCopied" role="status"></span></div>

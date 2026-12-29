@@ -145,6 +145,31 @@ function save() {
   catch (e) { saveFailedAt = Date.now(); toast("Couldn't save on this device. Storage may be full or turned off.", null, true); return false; }
 }
 
+/* ---------- Keeping the list safe: lasting storage and a backup reminder ---------- */
+const BACKUP_KEY = "jise.backup"; // { since: first real project, at: last backup, sig: what it held, snooze: hide until }
+const FIRST_BACKUP_DAYS = 3, NEXT_BACKUP_DAYS = 30, SNOOZE_DAYS = 14;
+const backupMem = () => { try { return JSON.parse(localStorage.getItem(BACKUP_KEY) || "null") || {}; } catch (_) { return {}; } };
+const setBackupMem = o => { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(o)); } catch (_) {} };
+const realProjects = () => state.projects.filter(p => !p.sample);
+function listSig() { let h = 5381; for (const c of JSON.stringify(realProjects())) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h; }
+function markBackedUp(at = Date.now()) { setBackupMem({ ...backupMem(), at, sig: listSig(), snooze: 0 }); }
+function backupDue() {
+  if (!realProjects().length) return false;
+  const m = backupMem(), now = Date.now();
+  if (!m.since) { setBackupMem({ ...m, since: now }); return false; }
+  if (now < (m.snooze || 0)) return false;
+  return m.at ? now - m.at >= NEXT_BACKUP_DAYS * DAY && m.sig !== listSig() : now - m.since >= FIRST_BACKUP_DAYS * DAY;
+}
+function backupText() {
+  const at = backupMem().at;
+  if (!at) return "No backup yet.";
+  return "Last backup: " + fmt(new Date(at)) + (backupMem().sig === listSig() ? "." : ". Your list has changed since.");
+}
+/* Asks the browser not to clear the list on its own. Most decide silently; some ask the person. */
+async function keepStorage() {
+  try { if (realProjects().length && navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch (_) {}
+}
+
 /* ---------- Samples (invented, dated relative to today) ---------- */
 function makeSamples(key) {
   const d = n => ymd(add(today, n));
@@ -189,9 +214,9 @@ function status(p, it) {
   if (by) { end = by; start = add(by, -7); if (d && it.from != null) { const ws = add(d, it.from); if (ws < start) start = ws; } }
   else if (d && it.from != null) { start = add(d, it.from); end = add(d, it.to); }
   if (!end) return { cls: "wait", short: "no date", txt: "no due date yet", none: true };
-  if (today > end) { const n = diffDays(today, end); return { cls: "late", short: lateShort(n) + " late", txt: plural(n, "day") + " late, was due " + fmt(end) }; }
-  if (today >= start) { const n = diffDays(end, today); return { cls: "due", short: n ? "due " + fmt(end) : "due today", txt: n ? "due " + fmt(end) + ", in " + plural(n, "day") : "due today" }; }
-  return by ? { cls: "wait", short: "due " + fmt(end), txt: "due " + fmt(end) } : { cls: "wait", short: "from " + fmt(start), txt: "due between " + fmt(start) + " and " + fmt(end) };
+  if (today > end) { const n = diffDays(today, end); return { cls: "late", end, short: lateShort(n) + " late", txt: plural(n, "day") + " late, was due " + fmt(end) }; }
+  if (today >= start) { const n = diffDays(end, today); return { cls: "due", end, short: n ? "due " + fmt(end) : "due today", txt: n ? "due " + fmt(end) + ", in " + plural(n, "day") : "due today" }; }
+  return by ? { cls: "wait", end, short: "due " + fmt(end), txt: "due " + fmt(end) } : { cls: "wait", end, short: "from " + fmt(start), txt: "due between " + fmt(start) + " and " + fmt(end) };
 }
 function lateShort(n) { return n < 60 ? n + "d" : n < 730 ? Math.round(n / 30.44) + "mo" : Math.floor(n / 365.25) + "y"; }
 const RANK = { late: 0, due: 1, wait: 2, ok: 3 };
@@ -234,13 +259,17 @@ function render() {
   prevCounts = tally;
   doc.querySelectorAll(".cnt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
   const rank = r => r.x.length ? Math.min(...r.x.map(s => RANK[s.cls])) : 2;
-  const shown = rows.filter(r => !filter || r.x.some(s => s.cls === filter))
-    .sort((a, b) => rank(a) - rank(b) || (a.p.date || "9999").localeCompare(b.p.date || "9999"));
+  // Soonest due date among the steps that put the project in its group (or that match the filter); no date goes last.
+  const soonest = r => Math.min(...r.x.filter(s => s.end && (filter ? s.cls === filter : RANK[s.cls] === r.rank)).map(s => s.end.getTime()), Number.MAX_VALUE);
+  const shown = rows.filter(r => !filter || r.x.some(s => s.cls === filter));
+  shown.forEach(r => { r.rank = filter ? 0 : rank(r); r.at = soonest(r); });
+  shown.sort((a, b) => a.rank - b.rank || a.at - b.at || (a.p.date || "9999").localeCompare(b.p.date || "9999"));
   const hasSamples = state.projects.some(p => p.sample);
   $("mClearSamples").hidden = !hasSamples;
   const list = $("list");
   const banner = filter
     ? `<div class="samples filterline" role="status"><span>Showing ${FILTER_WORD[filter]}</span><button type="button" data-act="all">Show all</button></div>`
+    : backupDue() ? '<div class="samples backup"><span>Keep a copy of your list.</span><span class="two-acts"><button type="button" data-act="backup">Back up</button><button type="button" data-act="backup-later">Later</button></span></div>'
     : hasSamples ? '<div class="samples"><span>These are samples.</span><button type="button" data-act="clear-samples">Clear samples</button></div>' : "";
   $("counts").classList.toggle("filtering", !!filter);
   if (!state.projects.length) { list.innerHTML = '<div class="empty">Nothing to track yet.<br><button type="button" data-act="add">Add your first project</button></div>'; return; }
@@ -283,7 +312,7 @@ function startWith(key) {
 $("counts").addEventListener("click", e => { const b = e.target.closest(".cnt"); if (!b) return; filter = filter === b.dataset.f ? null : b.dataset.f; render(); });
 $("list").addEventListener("click", e => {
   const a = e.target.closest("[data-act]");
-  if (a) { const act = a.dataset.act; if (act === "clear-samples") clearSamples(); else if (act === "add") openSheet(null); else if (act === "all") { showAll(); $("counts").querySelector(".cnt")?.focus({ preventScroll: true }); } return; }
+  if (a) { const act = a.dataset.act; if (act === "clear-samples") clearSamples(); else if (act === "add") openSheet(null); else if (act === "backup") { exportBackup(); $("addBtn").focus({ preventScroll: true }); } else if (act === "backup-later") { setBackupMem({ ...backupMem(), snooze: Date.now() + SNOOZE_DAYS * DAY }); render(); $("addBtn").focus({ preventScroll: true }); toast("Back up any time in Settings"); } else if (act === "all") { showAll(); $("counts").querySelector(".cnt")?.focus({ preventScroll: true }); } return; }
   const b = e.target.closest(".job"); if (b) openSheet(state.projects.find(p => p.id === b.dataset.id));
 });
 $("addBtn").addEventListener("click", () => openSheet(null));
@@ -300,7 +329,7 @@ function clearSamples() {
 let toastT;
 function toast(msg, undo, force) {
   if (!force && Date.now() - saveFailedAt < 300) return; // keep the save error on screen
-  $("toastMsg").textContent = msg;
+  $("toastMsg").textContent = msg; delete $("toast").dataset.forSheet;
   const a = $("toastAct"); a.hidden = !undo;
   a.onclick = () => { $("toast").classList.remove("on"); undo && undo(); toast("Put back"); };
   $("toast").classList.add("on"); clearTimeout(toastT);
@@ -335,6 +364,7 @@ function setTheme(t) { if (!THEMES.includes(t)) return; state.theme = t; save();
 let openVeil = null, returnFocus = null;
 function showVeil(v, focusEl) {
   returnFocus = doc.activeElement;
+  if ($("toast").dataset.forSheet) $("toast").classList.remove("on"); // its Undo would replace what is being opened
   v.hidden = false; v.classList.remove("on"); void v.offsetWidth; v.classList.add("on");
   openVeil = v;
   $("panel").setAttribute("aria-hidden", "true"); $("panel").inert = true;
@@ -355,7 +385,7 @@ function onDocKey(e) {
     }
     return;
   }
-  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? closeSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); return; }
+  if (e.key === "Escape") { e.preventDefault(); openVeil === $("veil") ? dismissSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); return; }
   if (e.key !== "Tab") return;
   const f = [...openVeil.querySelectorAll("button,input,textarea,select,[tabindex]")].filter(x => !x.disabled && !x.hidden && x.offsetParent !== null && x.tabIndex >= 0);
   if (!f.length) return;
@@ -366,7 +396,7 @@ function onDocKey(e) {
 document.addEventListener("keydown", onDocKey);
 
 /* ---------- Project sheet ---------- */
-let draft = null, editingId = null;
+let draft = null, editingId = null, openedAs = "";
 function whenText(it) {
   if (it.from == null) return it.by ? "" : "Pick a due date.";
   const base = "Due " + daysText(it.from, it.to) + " after " + state.settings.after;
@@ -433,11 +463,25 @@ function openSheet(p) {
   $("sheetErr").hidden = true; $("fName").removeAttribute("aria-invalid");
   $("delBtn").hidden = !p; disarm($("delBtn"), "Remove");
   drawDls();
+  openedAs = sheetNow();
   showVeil($("veil"), p ? null : $("fName"));
 }
+function sheetNow() { return JSON.stringify([$("fName").value.trim(), date($("fDate").value), $("fNote").value.trim(), draft.items]); }
 function closeSheet() { hideVeil($("veil")); draft = null; editingId = null; }
-$("cancelBtn").addEventListener("click", closeSheet);
-$("veil").addEventListener("click", e => { if (e.target === $("veil")) closeSheet(); });
+/* Closing without saving: if anything was changed, Undo opens the form again with the changes in it. */
+function dismissSheet() {
+  if (!draft) return;
+  if (sheetNow() === openedAs) { closeSheet(); return; }
+  const kept = { ...draft, name: $("fName").value, date: date($("fDate").value), note: $("fNote").value }, id = editingId, was = openedAs;
+  closeSheet();
+  toast("Changes not saved", () => {
+    openSheet(kept); editingId = id; openedAs = was;
+    if (!id) { $("shTitle").textContent = "New project"; $("delBtn").hidden = true; }
+  });
+  $("toast").dataset.forSheet = "1";
+}
+$("cancelBtn").addEventListener("click", dismissSheet);
+$("veil").addEventListener("click", e => { if (e.target === $("veil")) dismissSheet(); });
 $("sheet").addEventListener("submit", e => {
   e.preventDefault();
   if (!draft) return;
@@ -450,6 +494,7 @@ $("sheet").addEventListener("submit", e => {
   const wasNew = idx < 0;
   closeSheet(); save(); render();
   toast(wasNew ? "Project added" : "Saved");
+  keepStorage();
 });
 function disarm(b, text) { b.dataset.arm = ""; b.textContent = text; clearTimeout(b._t); }
 function armed(b, text, armText) {
@@ -474,6 +519,7 @@ function drawSettings() {
     <div class="days">Due <input class="in" type="number" inputmode="numeric" min="0" max="3650" data-k="from" value="${t.from ?? ""}" aria-label="${esc(t.label)}: earliest, days after ${esc(state.settings.after)}"> to
       <input class="in" type="number" inputmode="numeric" min="0" max="3650" data-k="to" value="${t.to ?? ""}" aria-label="${esc(t.label)}: latest, days after ${esc(state.settings.after)}"> days after ${esc(state.settings.after)}</div></div>`).join("") +
     '<p class="hint">Optional ones are not added to new projects; add them when needed. Leave the days empty to pick a date for each project.</p>';
+  $("backupInfo").textContent = backupText();
   applyTheme();
 }
 function openSettings() { drawSettings(); disarm($("wipeBtn"), "Clear all data"); showVeil($("setVeil"), $("setDone")); }
@@ -515,34 +561,40 @@ $("addType").addEventListener("click", () => {
   save(); drawSettings();
   const inp = $("types").querySelector(`.ty[data-i="${state.settings.types.length - 1}"] [data-k=label]`); inp.focus(); inp.select();
 });
-$("exportBtn").addEventListener("click", () => {
+function exportBackup() {
   const blob = new Blob([JSON.stringify({ app: "jise", exported: new Date().toISOString(), ...state }, null, 2)], { type: "application/json" });
   const a = doc.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "jise-backup-" + ymd(new Date()) + ".json";
   doc.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  markBackedUp(); $("backupInfo").textContent = backupText(); render();
   toast("Backup saved to your downloads");
-});
+}
+$("exportBtn").addEventListener("click", exportBackup);
+$("instExport").addEventListener("click", exportBackup);
 $("importBtn").addEventListener("click", () => $("importFile").click());
+$("welcomeImport").addEventListener("click", () => $("importFile").click());
 $("importFile").addEventListener("change", async e => {
   const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
   let data = null;
   if (f.size > MAX_IMPORT_BYTES) { toast("That file is too big to be a Jise backup."); return; }
   try { data = JSON.parse(await f.text()); } catch (_) { data = null; }
   if (!data || typeof data !== "object" || !(Array.isArray(data.projects) || data.settings)) { toast("That file isn't a Jise backup."); return; }
-  const before = state;
+  const before = state, memBefore = backupMem();
   state = normalize(data); state.setup = true;
-  save(); applyTheme(); drawSettings(); render();
-  toast("Backup loaded, " + plural(state.projects.length, "project"), () => { state = before; save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
+  const made = Date.parse(data.exported);
+  setBackupMem({ since: Date.now() }); markBackedUp(made <= Date.now() ? made : Date.now());
+  save(); applyTheme(); drawSettings(); render(); keepStorage();
+  toast("Backup loaded, " + plural(state.projects.length, "project"), () => { state = before; setBackupMem(memBefore); save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
 });
 $("wipeBtn").addEventListener("click", () => {
   if (!armed($("wipeBtn"), "Clear all data", "Tap again to clear everything")) return;
-  const before = state;
-  try { localStorage.removeItem(KEY); } catch (_) {}
+  const before = state, memBefore = backupMem();
+  try { localStorage.removeItem(KEY); localStorage.removeItem(BACKUP_KEY); } catch (_) {}
   state = fresh(); state.theme = before.theme; save();
   hideVeil($("setVeil")); prevCounts = null; filter = null; render(); applyTheme();
   $("choices").querySelector("button")?.focus();
-  toast("All data cleared", () => { state = before; save(); render(); });
+  toast("All data cleared", () => { state = before; setBackupMem(memBefore); save(); render(); });
 });
 
 /* ---------- Install and offline ---------- */
@@ -627,6 +679,7 @@ function openInstallSteps() {
   $("instWhere").innerHTML = k === "firefox" || k === "inapp" ? "" : diagram(k);
   $("instSteps").replaceChildren(...STEPS[k].map(stepNode));
   if (HINTS[k]) { const p = document.createElement("li"); p.className = "tip"; p.textContent = HINTS[k]; $("instSteps").append(p); }
+  $("instMove").hidden = !((k === "ios" || k === "macSafari") && realProjects().length); // these keep the installed app's data apart from Safari's
   $("instCopyRow").hidden = !(k === "firefox" || k === "inapp"); $("instCopied").textContent = "";
   $("instAll").replaceChildren(...ALL.filter(([, key]) => key !== k).flatMap(([name, key]) => { const dt = document.createElement("dt"); dt.textContent = name; const dd = document.createElement("dd"); dd.textContent = STEPS[key].map(plainStep).join(" "); return [dt, dd]; }));
   $("instOthers").open = false;
@@ -732,7 +785,7 @@ async function floatOnTop() {
   setFloatUI(true); applyTheme();
   w.addEventListener("pagehide", bringBack, { once: true });
 }
-function closeAllSheets() { setMenu(false); if (openVeil) { openVeil === $("veil") ? closeSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); } }
+function closeAllSheets() { setMenu(false); if (openVeil) { openVeil === $("veil") ? dismissSheet() : openVeil === $("setVeil") ? closeSettings() : hideVeil(openVeil); } }
 function bringBack() {
   if (doc === document) return;
   closeAllSheets();
@@ -819,4 +872,5 @@ document.querySelectorAll(".repo").forEach(a => { if (/^https:\/\//.test(REPO_UR
 installReady = true;
 applyTheme();
 render();
+if (!isFirefox) keepStorage(); // Firefox asks the person, so there it waits until they save a project
 })();
