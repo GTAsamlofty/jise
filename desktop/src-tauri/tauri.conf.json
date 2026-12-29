@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Jise",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "io.github.gtasamlofty.jise",
   "build": { "beforeBuildCommand": "node prepare.mjs", "frontendDist": "../dist" },
   "app": { "macOSPrivateApi": true, "windows": [], "security": { "csp": null } },
