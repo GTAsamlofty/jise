@@ -6,7 +6,7 @@ mod alerts;
 
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering::Relaxed},
         Mutex,
@@ -214,7 +214,24 @@ fn open_backup(window: WebviewWindow) -> Result<Option<String>, String> {
 
 /* ---------- Start ---------- */
 
+/// True when macOS is running Jise from the installer disk, or from the temporary copy it makes of an app that was
+/// never moved. Both paths disappear, and an app whose files are gone gets stuck.
+fn on_passing_path(exe: &Path) -> bool {
+    exe.starts_with("/Volumes") || exe.components().any(|c| c.as_os_str() == "AppTranslocation")
+}
+
+/// Says what to do. macOS shows the message itself, so Jise can quit at once and the disk can be ejected at any time.
+fn say_move_first() {
+    let _ = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", "activate", "-e", "display alert \"Move Jise to Applications first\" message \"Drag Jise into your Applications folder, then open it from there.\""])
+        .spawn();
+}
+
 fn main() {
+    if cfg!(target_os = "macos") && std::env::current_exe().is_ok_and(|exe| on_passing_path(&exe)) {
+        say_move_first();
+        return;
+    }
     #[allow(unused_mut)]
     let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -318,5 +335,21 @@ fn over_full_screen_apps(w: &WebviewWindow) {
         // SAFETY: called from setup, on the main thread, with the live window Tauri just made.
         let win = unsafe { &*(ptr as *const NSWindow) };
         win.setCollectionBehavior(win.collectionBehavior() | B::CanJoinAllSpaces | B::FullScreenAuxiliary);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::on_passing_path;
+    use std::path::Path;
+
+    #[test]
+    fn only_lasting_paths_may_run() {
+        for bad in ["/Volumes/Jise/Jise.app/Contents/MacOS/jise", "/private/var/folders/x/T/AppTranslocation/1-2/d/Jise.app/Contents/MacOS/jise"] {
+            assert!(on_passing_path(Path::new(bad)), "{bad}");
+        }
+        for good in ["/Applications/Jise.app/Contents/MacOS/jise", "/Users/sam/Applications/Jise.app/Contents/MacOS/jise"] {
+            assert!(!on_passing_path(Path::new(good)), "{good}");
+        }
     }
 }
