@@ -134,6 +134,12 @@ a.btn{text-decoration:none;display:grid;place-items:center}
 .samples+.job::before,.job+.job::before{content:"";position:absolute;top:0;left:10px;right:10px;border-top:.5px solid var(--hair)}
 @media(hover:hover){.job:hover{background:var(--hair)}}
 .job:active{background:var(--hair)}
+.open{position:absolute;inset:0;width:100%;border-radius:0}
+.do{position:relative;align-self:center;display:grid;place-items:center;width:24px;height:22px;margin:-2px 0 -2px -2px;border-radius:6px;color:var(--mut);flex:none}
+.do::before{content:"";position:absolute;width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 1px currentColor;opacity:.55}
+.do svg{width:8px;height:8px;opacity:0}
+.do:active svg,.do:focus-visible svg{opacity:1}
+@media(hover:hover){.do:hover{color:var(--okm)}.do:hover::before,.do:hover svg{opacity:1}}
 .top{display:flex;align-items:baseline;gap:10px}
 .top b{flex:1;font-weight:600;font-size:13.5px;letter-spacing:-.005em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .top b svg{vertical-align:-1px;margin-left:5px;color:var(--quiet)}
@@ -264,7 +270,7 @@ input[type=date]{min-height:38px}
 .sheet>.about{padding-top:12px;border-top:.5px solid var(--hair)}
 
 /* Bigger tap targets on touch screens */
-@media(pointer:coarse){.x,.more,.installbar .x{min-width:40px;min-height:40px}.btn.sm{min-height:40px}.link,.samples button,.toast button,.about a,.empty button{min-height:40px}.tick{min-height:40px}}
+@media(pointer:coarse){.x,.more,.installbar .x{min-width:40px;min-height:40px}.btn.sm{min-height:40px}.link,.samples button,.toast button,.about a,.empty button{min-height:40px}.tick{min-height:40px}.do{width:36px;height:34px}}
 
 @media(min-width:700px) and (min-height:700px){html.standalone .cnt .n{font-size:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

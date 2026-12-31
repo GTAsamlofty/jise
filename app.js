@@ -331,13 +331,13 @@ function render() {
   list.innerHTML = banner + shown.map(({ p, x }) => {
     const d = parse(p.date);
     const label = p.name + (p.sample ? ", sample" : "") + (d ? ", " + state.settings.dateLabel.toLowerCase() + " " + fmt(d) : "") + ". " + (x.length ? x.map(s => s.it.label + " " + s.txt).join(". ") : "No deliverables") + (p.note ? ". Has a note" : "") + ".";
-    return `<button type="button" class="job" data-id="${esc(p.id)}" aria-label="${esc(label)}">
-    <span class="top"><b title="${esc(p.name)}"><bdi>${esc(p.name)}</bdi>${p.sample ? '<span class="tag">sample</span>' : ""}${p.note ? NOTE : ""}</b><time>${d ? esc(fmt(d)) : ""}</time></span>
+    return `<div class="job" data-id="${esc(p.id)}"><button type="button" class="open" title="${esc(p.name)}" aria-label="${esc(label)}"></button>
+    <span class="top" aria-hidden="true"><b><bdi>${esc(p.name)}</bdi>${p.sample ? '<span class="tag">sample</span>' : ""}${p.note ? NOTE : ""}</b><time>${d ? esc(fmt(d)) : ""}</time></span>
     <span class="items">${x.length ? x.map(s => {
       const key = p.id + s.it.id; next[key] = s.cls;
       const just = s.cls === "ok" && prevSt[key] && prevSt[key] !== "ok";
-      return `<span class="it ${s.cls}${just ? " just" : ""}">${s.cls === "ok" ? CHECK : '<i class="dot"></i>'}<bdi>${esc(s.it.label)}</bdi> <em>${esc(s.short)}</em></span>`;
-    }).join("") : '<span class="it none">No deliverables yet</span>'}</span></button>`;
+      return `<span class="it ${s.cls}${just ? " just" : ""}">${s.cls === "ok" ? CHECK : '<i class="dot"></i>'}<bdi aria-hidden="true">${esc(s.it.label)}</bdi> <em aria-hidden="true">${esc(s.short)}</em>${s.cls === "ok" ? "" : `<button type="button" class="do" data-item="${esc(s.it.id)}" aria-label="Mark ${esc(s.it.label)} for ${esc(p.name)} delivered" title="Mark delivered">${CHECK}</button>`}</span>`;
+    }).join("") : '<span class="it none">No deliverables yet</span>'}</span></div>`;
   }).join("");
   prevSt = next;
 }
@@ -368,8 +368,21 @@ $("counts").addEventListener("click", e => { const b = e.target.closest(".cnt");
 $("list").addEventListener("click", e => {
   const a = e.target.closest("[data-act]");
   if (a) { const act = a.dataset.act; if (act === "clear-samples") clearSamples(); else if (act === "add") openSheet(null); else if (act === "backup") { exportBackup(); $("addBtn").focus({ preventScroll: true }); } else if (act === "backup-later") { setBackupMem({ ...backupMem(), snooze: Date.now() + SNOOZE_DAYS * DAY }); render(); $("addBtn").focus({ preventScroll: true }); toast("Back up any time in Settings"); } else if (act === "all") { showAll(); $("counts").querySelector(".cnt")?.focus({ preventScroll: true }); } return; }
-  const b = e.target.closest(".job"); if (b) openSheet(state.projects.find(p => p.id === b.dataset.id));
+  if (Date.now() - tickedAt < 400) return; // the rows just moved: a double click must not land on another one
+  const b = e.target.closest(".job"), t = e.target.closest(".do");
+  if (t) { deliver(b.dataset.id, t.dataset.item); return; }
+  if (b) openSheet(state.projects.find(p => p.id === b.dataset.id));
 });
+let tickedAt = 0;
+function deliver(pid, id) {
+  const find = () => state.projects.find(p => p.id === pid)?.items.find(i => i.id === id);
+  const it = find(); if (!it || it.done) return;
+  tickedAt = Date.now();
+  it.done = true; it.on = ymd(today);
+  save(); render();
+  ([...$("list").querySelectorAll(".job")].find(j => j.dataset.id === pid)?.querySelector(".open") || $("addBtn")).focus({ preventScroll: true });
+  toast(it.label + " delivered", () => { const now = find(); if (now) { now.done = false; now.on = null; save(); render(); } });
+}
 $("addBtn").addEventListener("click", () => openSheet(null));
 $("homeBtn").addEventListener("click", () => { if (!state.setup) return; showAll(); $("list").scrollTop = 0; });
 
