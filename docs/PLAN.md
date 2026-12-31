@@ -22,7 +22,7 @@
 - "Due" means the promised date, or the end of the usual range if no date was promised.
 - Nothing for delivered steps, samples, or steps without a date. The same alert never comes twice.
 - macOS holds the alerts, so they arrive even if Jise is closed. If the Mac was asleep at 9, they come when it wakes.
-- If more than three would arrive together, they become one.
+- If more than three would arrive together, they become one, which names the first three projects.
 - They can be turned off in Settings.
 
 ## Still to build
