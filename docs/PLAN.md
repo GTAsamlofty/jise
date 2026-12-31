@@ -13,12 +13,12 @@
 | Free or paid? | Free |
 | Apple's yearly developer fee? | Not yet. The download page explains the one-time "Open Anyway" step |
 | Updates? | Jise shows "Update available" with a download button |
-| Alerts? | One Mac notification per deadline |
+| Alerts? | Mac notifications the day before, on the day, and when overdue |
 | Where is the data? | On the person's own device, no account |
 
 ## How alerts work
 
-- One the day before a step is due, and one when it becomes overdue. They arrive at 9 in the morning.
+- One the day before a step is due, one on the day, and one when it becomes overdue. They arrive at 9 in the morning.
 - "Due" means the promised date, or the end of the usual range if no date was promised.
 - Nothing for delivered steps, samples, or steps without a date. The same alert never comes twice.
 - macOS holds the alerts, so they arrive even if Jise is closed. If the Mac was asleep at 9, they come when it wakes.

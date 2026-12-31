@@ -245,7 +245,7 @@ const RANK = { late: 0, due: 1, wait: 2, ok: 3 };
 const parts = p => p.items.map(it => ({ it, ...status(p, it) }));
 
 /* ---------- Deadline alerts (Mac app) ----------
-   The day before a step is due and the day after, at 9. The whole list is handed to macOS each time it
+   The day before a step is due, on the day, and the day after, at 9. The whole list is handed to macOS each time it
    changes, and macOS shows them even if Jise is closed. */
 const ALERT_HOUR = 9, ALERT_MAX = 60, ALERTS_PER_DAY = 3; // macOS keeps at most 64
 function alertList(now = new Date()) {
@@ -254,14 +254,15 @@ function alertList(now = new Date()) {
   for (const p of realProjects()) for (const it of p.items) {
     const end = !it.done && status(p, it).end; if (!end) continue;
     const id = p.id + "." + it.id;
-    put(add(end, -1), { id: id + ".soon", late: false, title: "Due tomorrow: " + p.name, body: it.label });
-    put(add(end, 1), { id: id + ".late", late: true, title: "Overdue: " + p.name, body: it.label + " was due " + fmt(end) });
+    put(add(end, -1), { id: id + ".soon", kind: "soon", title: "Due tomorrow: " + p.name, body: it.label });
+    put(end, { id: id + ".today", kind: "today", title: "Due today: " + p.name, body: it.label });
+    put(add(end, 1), { id: id + ".late", kind: "late", title: "Overdue: " + p.name, body: it.label + " was due " + fmt(end) });
   }
   return [...days].sort((a, b) => a[0].localeCompare(b[0])).flatMap(([k, list]) => {
     const [year, month, day] = k.split("-").map(Number), at = { year, month, day, hour: ALERT_HOUR };
     if (list.length <= ALERTS_PER_DAY) return list.map(({ id, title, body }) => ({ id, title, body, ...at }));
-    const late = list.filter(a => a.late).length, soon = list.length - late;
-    return [{ id: "day." + k, title: list.length + " things need you", body: [late && late + " overdue", soon && soon + " due tomorrow"].filter(Boolean).join(", "), ...at }];
+    const n = kind => list.filter(a => a.kind === kind).length, late = n("late"), now = n("today"), soon = n("soon");
+    return [{ id: "day." + k, title: list.length + " things need you", body: [late && late + " overdue", now && now + " due today", soon && soon + " due tomorrow"].filter(Boolean).join(", "), ...at }];
   }).slice(0, ALERT_MAX);
 }
 let alertsSent = "";
@@ -966,7 +967,7 @@ async function drawAlerts() {
   $("alertsOn").checked = state.alerts; $("alertsTest").hidden = !state.alerts;
   let s = "ask"; try { s = await mac("alerts_state"); } catch (_) {}
   $("alertsInfo").textContent = state.alerts && s === "off" ? "macOS is blocking them. Open System Settings, Notifications, Jise and allow them."
-    : "The day before something is due, and when it becomes overdue. At 9 in the morning.";
+    : "The day before something is due, on the day, and when it becomes overdue. At 9 in the morning.";
 }
 
 /* ---------- Mac app: is there a newer version? Asks GitHub once a day and sends nothing about you ---------- */
