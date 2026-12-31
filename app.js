@@ -309,7 +309,7 @@ function render() {
     }
   }
   prevCounts = tally;
-  setMacCount(tally.late);
+  setMacCount(rows.reduce((n, r) => n + (r.p.sample ? 0 : r.x.filter(s => s.cls === "late").length), 0)); // samples are not work
   doc.querySelectorAll(".cnt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
   const rank = r => r.x.length ? Math.min(...r.x.map(s => RANK[s.cls])) : 2;
   // Soonest due date among the steps that put the project in its group (or that match the filter); no date goes last.
