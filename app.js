@@ -275,10 +275,13 @@ function syncAlerts() {
 }
 
 /* ---------- Main render ---------- */
-let filter = null, prevCounts = null, prevSt = {}, installReady = false; // filter is never saved: every launch shows everything
+const SEARCH_FROM = 10; // projects
+let query = "", filter = null, prevCounts = null, prevSt = {}, installReady = false; // search and filter are never saved: every launch shows everything
 const FILTER_WORD = { late: "overdue", due: "due now", wait: "coming", ok: "delivered" };
 const FILTER_EMPTY = { late: "Nothing overdue.", due: "Nothing due now.", wait: "Nothing coming.", ok: "Nothing delivered yet." };
-function showAll() { if (!filter) return false; filter = null; render(); $("list").scrollTop = 0; return true; }
+function setQuery(q) { query = q; if ($("find").value !== q) $("find").value = q; }
+const finds = p => { const text = [p.name, p.note, ...p.items.map(i => i.label)].join("\n").toLowerCase(); return query.toLowerCase().split(/\s+/).every(w => text.includes(w)); };
+function showAll() { if (!filter && !query) return false; filter = null; setQuery(""); render(); $("list").scrollTop = 0; return true; }
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme; doc.documentElement.dataset.theme = state.theme;
   const bg = getComputedStyle(doc.documentElement).getPropertyValue("--ground").trim();
@@ -298,6 +301,8 @@ function render() {
   $("today").textContent = today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   if (!setup) { setMacCount(0); renderWelcome(); return; }
   if (!state.projects.length) filter = null;
+  if (state.projects.length < SEARCH_FROM) setQuery("");
+  $("findBox").hidden = state.projects.length < SEARCH_FROM;
   const rows = state.projects.map(p => ({ p, x: parts(p) }));
   const tally = { late: 0, due: 0, wait: 0, ok: 0 };
   rows.forEach(r => r.x.forEach(s => tally[s.cls]++));
@@ -314,7 +319,7 @@ function render() {
   const rank = r => r.x.length ? Math.min(...r.x.map(s => RANK[s.cls])) : 2;
   // Soonest due date among the steps that put the project in its group (or that match the filter); no date goes last.
   const soonest = r => Math.min(...r.x.filter(s => s.end && (filter ? s.cls === filter : RANK[s.cls] === r.rank)).map(s => s.end.getTime()), Number.MAX_VALUE);
-  const shown = rows.filter(r => !filter || r.x.some(s => s.cls === filter));
+  const shown = rows.filter(r => (!filter || r.x.some(s => s.cls === filter)) && (!query || finds(r.p)));
   shown.forEach(r => { r.rank = filter ? 0 : rank(r); r.at = soonest(r); });
   shown.sort((a, b) => a.rank - b.rank || a.at - b.at || (a.p.date || "9999").localeCompare(b.p.date || "9999"));
   const hasSamples = state.projects.some(p => p.sample);
@@ -326,7 +331,7 @@ function render() {
     : hasSamples ? '<div class="samples"><span>These are samples.</span><button type="button" data-act="clear-samples">Clear samples</button></div>' : "";
   $("counts").classList.toggle("filtering", !!filter);
   if (!state.projects.length) { list.innerHTML = '<div class="empty">Nothing to track yet.<br><button type="button" data-act="add">Add your first project</button></div>'; return; }
-  if (!shown.length) { list.innerHTML = banner + `<div class="empty">${esc(FILTER_EMPTY[filter] || "Nothing here right now.")}</div>`; return; }
+  if (!shown.length) { list.innerHTML = banner + `<div class="empty">${esc(query ? "No project matches that." : FILTER_EMPTY[filter] || "Nothing here right now.")}${query ? '<br><button type="button" data-act="all">Show all</button>' : ""}</div>`; return; }
   const next = {};
   list.innerHTML = banner + shown.map(({ p, x }) => {
     const d = parse(p.date);
@@ -384,6 +389,7 @@ function deliver(pid, id) {
   toast(it.label + " delivered", () => { const now = find(); if (now) { now.done = false; now.on = null; save(); render(); } });
 }
 $("addBtn").addEventListener("click", () => openSheet(null));
+$("find").addEventListener("input", e => { query = e.target.value.trim(); render(); $("list").scrollTop = 0; });
 $("homeBtn").addEventListener("click", () => { if (!state.setup) return; showAll(); $("list").scrollTop = 0; });
 
 function clearSamples() {
@@ -582,6 +588,7 @@ $("sheet").addEventListener("submit", e => {
   const idx = state.projects.findIndex(p => p.id === editingId);
   if (idx >= 0) state.projects[idx] = clean; else state.projects.push(clean);
   const wasNew = idx < 0;
+  if (wasNew) setQuery(""); // so the new one is seen
   closeSheet(); save(); render();
   toast(wasNew ? "Project added" : "Saved");
   keepStorage();
