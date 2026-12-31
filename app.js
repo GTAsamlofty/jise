@@ -137,13 +137,25 @@ function normalize(raw, cut) {
   out.setup = !!o.setup || out.projects.length > 0;
   return out;
 }
+/* A saved list, or null when it can't be read as one. */
+function readList(raw) {
+  try {
+    const o = JSON.parse(raw);
+    if (!Array.isArray(o?.projects)) return null;
+    const list = normalize(o);
+    return o.projects.length && !list.projects.length ? null : list;
+  } catch (_) { return null; }
+}
+function setAside(raw, name) { try { localStorage.setItem(KEY + name, raw); } catch (_) {} }
 function load() {
   let raw = null;
-  try { raw = localStorage.getItem(KEY); } catch (e) { if (!MAC) return fresh(); }
-  if (!raw && MAC) raw = MAC.saved; // the Mac app also keeps the list as a file
-  if (!raw) return fresh();
-  try { return normalize(JSON.parse(raw)); }
-  catch (e) { try { localStorage.setItem(KEY + ".unreadable", raw); } catch (_) {} return fresh(); }
+  try { raw = localStorage.getItem(KEY); } catch (_) {}
+  const list = raw ? readList(raw) : null;
+  if (raw && !list) setAside(raw, ".unreadable");
+  if (list?.setup || !MAC?.saved) return list || fresh();
+  const file = readList(MAC.saved); // the Mac app also keeps the list as a file
+  if (!file) setAside(MAC.saved, ".unreadable-file");
+  return file || list || fresh();
 }
 let state = load();
 let saveFailedAt = 0;
