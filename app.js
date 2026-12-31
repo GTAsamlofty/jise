@@ -8,6 +8,7 @@ const DAY = 864e5;
 const THEMES = ["editorial", "mac", "frost"];
 const REPO_URL = "https://github.com/GTAsamlofty/jise";
 const MAX_IMPORT_BYTES = 5e6;
+const MAX_ITEMS = 30, MAX_PROJECTS = 5000, MAX_TYPES = 20; // a full form or list says so, and an import counts what did not fit
 /* Optional email sign-up through a Google Form. Leave formAction empty to hide it everywhere.
    formAction: "https://docs.google.com/forms/d/e/<FORM_ID>/formResponse"; email/type/source: the entry IDs ("123" or "entry.123"). */
 const SIGNUP = { formAction: "https://docs.google.com/forms/d/e/1FAIpQLSc-Yhyb_e8TGrldFM2R-9ha968rBdGqWTzCIbQGZTQgnBib5g/formResponse", email: "1811886002", type: "1302874928", source: "970626188" };
@@ -103,34 +104,36 @@ function normItem(i) {
   const done = !!i.done;
   return { id: str(i.id, 40) || uid(), label: str(i.label, 40) || "Deliverable", ...normDays(i), by: date(i.by), done, on: done ? date(i.on) : null };
 }
-function normProject(p) {
+/* cut, when given, counts what did not fit. */
+function normProject(p, cut) {
   if (!p || typeof p !== "object") return null;
   const name = str(p.name, 120); if (!name) return null;
-  return {
-    id: str(p.id, 40) || uid(), name, date: date(p.date), note: str(p.note, 2000), sample: !!p.sample,
-    items: (Array.isArray(p.items) ? p.items : []).map(normItem).filter(Boolean).slice(0, 30),
-  };
+  const items = (Array.isArray(p.items) ? p.items : []).map(normItem).filter(Boolean);
+  if (cut) cut.items += Math.max(0, items.length - MAX_ITEMS);
+  return { id: str(p.id, 40) || uid(), name, date: date(p.date), note: str(p.note, 2000), sample: !!p.sample, items: items.slice(0, MAX_ITEMS) };
 }
 function presetSettings(key) {
   const p = PRESETS[key];
   return { nameLabel: p.nameLabel, dateLabel: p.dateLabel, after: p.after, types: p.types.map(t => ({ id: uid(), optional: false, ...t })) };
 }
 function fresh() { return { version: VERSION, theme: "editorial", alerts: true, setup: false, preset: "films", settings: presetSettings("films"), projects: [] }; }
-function normalize(raw) {
+function normalize(raw, cut) {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const out = fresh();
   if (THEMES.includes(o.theme)) out.theme = o.theme;
   out.alerts = o.alerts !== false;
   if (typeof o.preset === "string" && Object.hasOwn(PRESETS, o.preset)) out.preset = o.preset;
   const base = presetSettings(out.preset), st = o.settings && typeof o.settings === "object" ? o.settings : {};
-  const types = Array.isArray(st.types) ? st.types.map(normType).filter(Boolean).slice(0, 20) : null;
+  const types = Array.isArray(st.types) ? st.types.map(normType).filter(Boolean).slice(0, MAX_TYPES) : null;
   out.settings = {
     nameLabel: str(st.nameLabel, 40) || base.nameLabel,
     dateLabel: str(st.dateLabel, 40) || base.dateLabel,
     after: str(st.after, 40) || base.after,
     types: types && types.length ? types : base.types,
   };
-  out.projects = (Array.isArray(o.projects) ? o.projects : []).map(normProject).filter(Boolean).slice(0, 5000);
+  const all = (Array.isArray(o.projects) ? o.projects : []).map(p => normProject(p, cut)).filter(Boolean);
+  if (cut) cut.projects = Math.max(0, all.length - MAX_PROJECTS);
+  out.projects = all.slice(0, MAX_PROJECTS);
   out.setup = !!o.setup || out.projects.length > 0;
   return out;
 }
@@ -459,7 +462,7 @@ function drawDls(focusIndex) {
   $("dls").innerHTML = draft.items.map(dlHTML).join("") || '<p class="hint">No deliverables yet.</p>';
   const have = new Set(draft.items.map(i => i.label.toLowerCase()));
   const extra = state.settings.types.filter(t => !have.has(t.label.toLowerCase()));
-  $("adds").innerHTML = extra.map(t => `<button type="button" class="link" data-type="${esc(t.id)}">+ ${esc(t.label)}</button>`).join("") +
+  $("adds").innerHTML = draft.items.length >= MAX_ITEMS ? `<p class="hint" role="status">That's ${MAX_ITEMS}, the most one project can hold.</p>` : extra.map(t => `<button type="button" class="link" data-type="${esc(t.id)}">+ ${esc(t.label)}</button>`).join("") +
     '<button type="button" class="link" data-type="">+ Add deliverable</button>';
   if (focusIndex != null) $("dls").querySelector(`.dl[data-i="${focusIndex}"] [data-k=label]`)?.focus();
 }
@@ -484,13 +487,14 @@ $("dls").addEventListener("click", e => {
   ($("dls").querySelector(`.dl[data-i="${Math.min(i, draft.items.length - 1)}"] [data-k=remove]`) || $("adds").querySelector("button"))?.focus();
 });
 $("adds").addEventListener("click", e => {
-  const b = e.target.closest("[data-type]"); if (!b) return;
+  const b = e.target.closest("[data-type]"); if (!b || draft.items.length >= MAX_ITEMS) return;
   const t = state.settings.types.find(x => x.id === b.dataset.type);
   draft.items.push({ id: uid(), label: t ? t.label : "", from: t ? t.from : null, to: t ? t.to : null, by: null, done: false, on: null });
   drawDls(draft.items.length - 1);
 });
 $("fDate").addEventListener("input", e => { draft.date = date(e.target.value); refreshWhen(); });
 function openSheet(p) {
+  if (!p && state.projects.length >= MAX_PROJECTS) { toast(`Jise holds up to ${MAX_PROJECTS.toLocaleString()} projects. Remove one first.`); return; }
   editingId = p ? p.id : null;
   draft = p ? JSON.parse(JSON.stringify(p)) : {
     id: uid(), name: "", date: null, note: "", sample: false,
@@ -598,6 +602,7 @@ $("types").addEventListener("click", e => {
   ($("types").querySelector(`.ty[data-i="${Math.min(i, state.settings.types.length - 1)}"] [data-k=remove]`) || $("addType")).focus();
 });
 $("addType").addEventListener("click", () => {
+  if (state.settings.types.length >= MAX_TYPES) { toast(`That's ${MAX_TYPES}, the most this list can hold.`); return; }
   state.settings.types.push({ id: uid(), label: "New deliverable", from: 7, to: 14, optional: true });
   save(); drawSettings();
   const inp = $("types").querySelector(`.ty[data-i="${state.settings.types.length - 1}"] [data-k=label]`); inp.focus(); inp.select();
@@ -637,11 +642,13 @@ function importText(text) {
   try { data = JSON.parse(text); } catch (_) { data = null; }
   if (!data || typeof data !== "object" || !(Array.isArray(data.projects) || data.settings)) { toast("That file isn't a Jise backup."); return; }
   const before = state, memBefore = backupMem();
-  state = normalize(data); state.setup = true;
+  const cut = { items: 0, projects: 0 };
+  state = normalize(data, cut); state.setup = true;
   const made = Date.parse(data.exported);
   setBackupMem({ since: Date.now() }); markBackedUp(made <= Date.now() ? made : Date.now());
   save(); applyTheme(); drawSettings(); render(); keepStorage();
-  toast("Backup loaded, " + plural(state.projects.length, "project"), () => { state = before; setBackupMem(memBefore); save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
+  const notes = [cut.projects && plural(cut.projects, "project") + " didn't fit.", cut.items && plural(cut.items, "deliverable") + ` didn't fit (${MAX_ITEMS} per project).`].filter(Boolean);
+  toast(["Backup loaded, " + plural(state.projects.length, "project") + (notes.length ? "." : ""), ...notes].join(" "), () => { state = before; setBackupMem(memBefore); save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
 }
 $("wipeBtn").addEventListener("click", () => {
   if (!armed($("wipeBtn"), "Clear all data", "Tap again to clear everything")) return;
