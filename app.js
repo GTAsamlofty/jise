@@ -247,23 +247,30 @@ const parts = p => p.items.map(it => ({ it, ...status(p, it) }));
 /* ---------- Deadline alerts (Mac app) ----------
    The day before a step is due, on the day, and the day after, at 9. The whole list is handed to macOS each time it
    changes, and macOS shows them even if Jise is closed. */
-const ALERT_HOUR = 9, ALERT_MAX = 60, ALERTS_PER_DAY = 3; // macOS keeps at most 64
+const ALERT_HOUR = 9, ALERT_MAX = 60, ALERTS_PER_DAY = 3, ALERT_NAMES = 3; // macOS keeps at most 64
 function alertList(now = new Date()) {
   const days = new Map();
   const put = (day, a) => { const at = new Date(day); at.setHours(ALERT_HOUR); if (at <= now) return; const k = ymd(day); if (!days.has(k)) days.set(k, []); days.get(k).push(a); };
   for (const p of realProjects()) for (const it of p.items) {
     const end = !it.done && status(p, it).end; if (!end) continue;
     const id = p.id + "." + it.id;
-    put(add(end, -1), { id: id + ".soon", kind: "soon", title: "Due tomorrow: " + p.name, body: it.label });
-    put(end, { id: id + ".today", kind: "today", title: "Due today: " + p.name, body: it.label });
-    put(add(end, 1), { id: id + ".late", kind: "late", title: "Overdue: " + p.name, body: it.label + " was due " + fmt(end) });
+    put(add(end, -1), { id: id + ".soon", kind: "soon", p, title: "Due tomorrow: " + p.name, body: it.label });
+    put(end, { id: id + ".today", kind: "today", p, title: "Due today: " + p.name, body: it.label });
+    put(add(end, 1), { id: id + ".late", kind: "late", p, title: "Overdue: " + p.name, body: it.label + " was due " + fmt(end), label: it.label });
   }
   return [...days].sort((a, b) => a[0].localeCompare(b[0])).flatMap(([k, list]) => {
     const [year, month, day] = k.split("-").map(Number), at = { year, month, day, hour: ALERT_HOUR };
     if (list.length <= ALERTS_PER_DAY) return list.map(({ id, title, body }) => ({ id, title, body, ...at }));
     const n = kind => list.filter(a => a.kind === kind).length, late = n("late"), now = n("today"), soon = n("soon");
-    return [{ id: "day." + k, title: list.length + " things need you", body: [late && late + " overdue", now && now + " due today", soon && soon + " due tomorrow"].filter(Boolean).join(", "), ...at }];
+    return [{ id: "day." + k, title: list.length + " things need you", body: [late && late + " overdue", now && now + " due today", soon && soon + " due tomorrow"].filter(Boolean).join(", ") + "\n" + alertNames(list), ...at }];
   }).slice(0, ALERT_MAX);
+}
+/* "Ada (Album, Reel), Kemi (Highlight) and 2 more projects", the most urgent first. */
+function alertNames(list) {
+  const by = new Map(), clip = (s, n) => { const c = [...s]; return c.length > n ? c.slice(0, n - 1).join("").trim() + "…" : s; };
+  for (const kind of ["late", "today", "soon"]) for (const a of list) if (a.kind === kind) { if (!by.has(a.p)) by.set(a.p, []); by.get(a.p).push(a.label || a.body); }
+  const room = 84 / Math.min(by.size, ALERT_NAMES), all = [...by].map(([p, labels]) => clip(p.name, 24) + " (" + clip(labels.join(", "), room) + ")"), more = all.length - ALERT_NAMES;
+  return all.slice(0, ALERT_NAMES).join(", ") + (more > 0 ? " and " + plural(more, "more project") : "");
 }
 let alertsSent = "";
 function syncAlerts() {
