@@ -452,7 +452,7 @@ function onDocKey(e) {
 document.addEventListener("keydown", onDocKey);
 
 /* ---------- Project sheet ---------- */
-let draft = null, editingId = null, openedAs = "";
+let draft = null, editingId = null, openedAs = "", sameName = { name: "", at: 0 }; // the repeated name already warned about
 function whenText(it) {
   if (it.from == null) return it.by ? "" : "Pick a due date.";
   const base = "Due " + daysText(it.from, it.to) + " after " + state.settings.after;
@@ -517,7 +517,7 @@ function openSheet(p) {
   $("nameLbl").textContent = state.settings.nameLabel;
   $("dateLbl").textContent = state.settings.dateLabel;
   $("fName").value = draft.name; $("fDate").value = draft.date || ""; $("fNote").value = draft.note;
-  $("sheetErr").hidden = true; $("fName").removeAttribute("aria-invalid");
+  $("sheetErr").hidden = true; $("fName").removeAttribute("aria-invalid"); sameName = { name: "", at: 0 };
   $("delBtn").hidden = !p; disarm($("delBtn"), "Remove");
   drawDls();
   openedAs = sheetNow();
@@ -550,6 +550,11 @@ $("sheet").addEventListener("submit", e => {
   if (ahead >= 0) {
     sheetError(`${draft.items[ahead].label.trim() || "Deliverable"} can't be delivered on a day that hasn't come yet.`);
     $("dls").querySelector(`.dl[data-i="${ahead}"] [data-k=on]`).setAttribute("aria-invalid", "true"); return;
+  }
+  const key = draft.name.toLowerCase(), was = state.projects.find(p => p.id === editingId);
+  if (was?.name.toLowerCase() !== key && state.projects.some(p => p !== was && !p.sample && p.name.toLowerCase() === key)) {
+    if (sameName.name !== key) sameName = { name: key, at: Date.now() };
+    if (Date.now() - sameName.at < 600) { sheetError(`${draft.name} is already in your list. Save again to keep both.`); return; } // a double click is not a yes
   }
   draft.items.forEach(i => { i.label = i.label.trim() || "Deliverable"; if (!i.done) i.on = null; });
   const clean = normProject({ ...draft, sample: editingId ? draft.sample : false });
