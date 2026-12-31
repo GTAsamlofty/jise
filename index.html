@@ -94,7 +94,8 @@
   <form class="sheet" id="sheet" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="shTitle" novalidate>
     <h2 id="shTitle">Project</h2>
     <label class="fld"><span id="nameLbl">Client</span><input id="fName" maxlength="120" dir="auto" required></label>
-    <label class="fld"><span id="dateLbl">Event date</span><input id="fDate" type="date"></label>
+    <label class="fld"><span id="dateLbl">Event date</span><input id="fDate" type="date" aria-describedby="noAlert"></label>
+    <p class="hint" id="noAlert" hidden></p>
     <div class="dls-head"><span>Deliverables</span></div>
     <div id="dls"></div>
     <div class="adds" id="adds"></div>

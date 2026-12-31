@@ -477,13 +477,21 @@ function drawDls(focusIndex) {
   const extra = state.settings.types.filter(t => !have.has(t.label.toLowerCase()));
   $("adds").innerHTML = draft.items.length >= MAX_ITEMS ? `<p class="hint" role="status">That's ${MAX_ITEMS}, the most one project can hold.</p>` : extra.map(t => `<button type="button" class="link" data-type="${esc(t.id)}">+ ${esc(t.label)}</button>`).join("") +
     '<button type="button" class="link" data-type="">+ Add deliverable</button>';
+  drawNoAlert();
   if (focusIndex != null) $("dls").querySelector(`.dl[data-i="${focusIndex}"] [data-k=label]`)?.focus();
 }
-function refreshWhen() { $("dls").querySelectorAll(".dl").forEach(el => { const it = draft.items[+el.dataset.i]; el.querySelector(".when").textContent = whenText(it); }); }
+/* Without a date there is nothing to alert about: say so while the form is open. */
+function drawNoAlert() {
+  const left = draft.items.filter(i => !i.done), open = left.filter(i => status(draft, i).none), el = $("noAlert");
+  const byEvent = !draft.date && open.some(i => i.from != null);
+  el.textContent = byEvent ? `${open.length === left.length ? "No alerts" : "Some deliverables won't alert"} until you add the ${state.settings.dateLabel.toLowerCase()}.` : `No alert for ${open.map(i => i.label.trim() || "a deliverable").join(", ")} until you pick a due date.`;
+  el.hidden = !MAC || !state.alerts || !open.length;
+}
+function refreshWhen() { drawNoAlert();  $("dls").querySelectorAll(".dl").forEach(el => { const it = draft.items[+el.dataset.i]; el.querySelector(".when").textContent = whenText(it); }); }
 $("dls").addEventListener("input", e => {
   const el = e.target.closest(".dl"); if (!el) return;
   const it = draft.items[+el.dataset.i], k = e.target.dataset.k;
-  if (k === "label") { it.label = e.target.value; el.querySelector("[data-k=remove]").setAttribute("aria-label", "Remove " + (it.label || "this deliverable")); }
+  if (k === "label") { it.label = e.target.value; el.querySelector("[data-k=remove]").setAttribute("aria-label", "Remove " + (it.label || "this deliverable")); drawNoAlert(); }
   else if (k === "by") { it.by = date(e.target.value); refreshWhen(); }
   else if (k === "on") { it.on = date(e.target.value); e.target.removeAttribute("aria-invalid"); }
 });
@@ -492,7 +500,7 @@ $("dls").addEventListener("change", e => {
   const it = draft.items[+el.dataset.i]; it.done = e.target.checked;
   const onF = el.querySelector("[data-k=on]");
   if (it.done && !it.on) { it.on = ymd(today); onF.value = it.on; }
-  onF.closest(".fld").hidden = !it.done;
+  onF.closest(".fld").hidden = !it.done; drawNoAlert();
 });
 $("dls").addEventListener("click", e => {
   const b = e.target.closest("[data-k=remove]"); if (!b) return;
