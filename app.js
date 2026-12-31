@@ -104,11 +104,12 @@ function normItem(i) {
   const done = !!i.done;
   return { id: str(i.id, 40) || uid(), label: str(i.label, 40) || "Deliverable", ...normDays(i), by: date(i.by), done, on: done ? date(i.on) : null };
 }
-/* cut, when given, counts what did not fit. */
+/* cut, when given, counts what did not fit and what could not be read. */
 function normProject(p, cut) {
   if (!p || typeof p !== "object") return null;
   const name = str(p.name, 120); if (!name) return null;
-  const items = (Array.isArray(p.items) ? p.items : []).map(normItem).filter(Boolean);
+  const raw = Array.isArray(p.items) ? p.items : [], items = raw.map(normItem).filter(Boolean);
+  if (cut) cut.badItems += raw.length - items.length;
   if (cut) cut.items += Math.max(0, items.length - MAX_ITEMS);
   return { id: str(p.id, 40) || uid(), name, date: date(p.date), note: str(p.note, 2000), sample: !!p.sample, items: items.slice(0, MAX_ITEMS) };
 }
@@ -131,8 +132,8 @@ function normalize(raw, cut) {
     after: str(st.after, 40) || base.after,
     types: types && types.length ? types : base.types,
   };
-  const all = (Array.isArray(o.projects) ? o.projects : []).map(p => normProject(p, cut)).filter(Boolean);
-  if (cut) cut.projects = Math.max(0, all.length - MAX_PROJECTS);
+  const rawAll = Array.isArray(o.projects) ? o.projects : [], all = rawAll.map(p => normProject(p, cut)).filter(Boolean);
+  if (cut) { cut.badProjects = rawAll.length - all.length; cut.projects = Math.max(0, all.length - MAX_PROJECTS); }
   out.projects = all.slice(0, MAX_PROJECTS);
   out.setup = !!o.setup || out.projects.length > 0;
   return out;
@@ -653,13 +654,14 @@ function importText(text) {
   let data = null;
   try { data = JSON.parse(text); } catch (_) { data = null; }
   if (!data || typeof data !== "object" || !(Array.isArray(data.projects) || data.settings)) { toast("That file isn't a Jise backup."); return; }
+  const cut = { items: 0, projects: 0, badItems: 0, badProjects: 0 }, loaded = normalize(data, cut);
+  if (!loaded.projects.length) { toast(cut.badProjects ? "Couldn't read any project in that backup. Your list is unchanged." : "That backup has no projects in it. Your list is unchanged."); return; }
   const before = state, memBefore = backupMem();
-  const cut = { items: 0, projects: 0 };
-  state = normalize(data, cut); state.setup = true;
+  state = loaded; state.setup = true;
   const made = Date.parse(data.exported);
   setBackupMem({ since: Date.now() }); markBackedUp(made <= Date.now() ? made : Date.now());
   save(); applyTheme(); drawSettings(); render(); keepStorage();
-  const notes = [cut.projects && plural(cut.projects, "project") + " didn't fit.", cut.items && plural(cut.items, "deliverable") + ` didn't fit (${MAX_ITEMS} per project).`].filter(Boolean);
+  const notes = [cut.badProjects && plural(cut.badProjects, "project") + " couldn't be read.", cut.badItems && plural(cut.badItems, "deliverable") + " couldn't be read.", cut.projects && plural(cut.projects, "project") + " didn't fit.", cut.items && plural(cut.items, "deliverable") + ` didn't fit (${MAX_ITEMS} per project).`].filter(Boolean);
   toast(["Backup loaded, " + plural(state.projects.length, "project") + (notes.length ? "." : ""), ...notes].join(" "), () => { state = before; setBackupMem(memBefore); save(); applyTheme(); if (openVeil === $("setVeil")) drawSettings(); render(); });
 }
 $("wipeBtn").addEventListener("click", () => {
