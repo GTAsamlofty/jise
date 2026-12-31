@@ -469,7 +469,7 @@ function dlHTML(it, i) {
       <button type="button" class="x" data-k="remove" aria-label="Remove ${esc(it.label || "this deliverable")}" title="Remove">${CROSS}</button></div>
     <div class="when">${esc(whenText(it))}</div>
     <div class="row2"><label class="fld">${fixed ? "Due on" : "Promised date"}<input type="date" data-k="by" value="${esc(it.by || "")}"></label>
-      <label class="fld" ${it.done ? "" : "hidden"}>Delivered on<input type="date" data-k="on" value="${esc(it.on || "")}"></label></div></div>`;
+      <label class="fld" ${it.done ? "" : "hidden"}>Delivered on<input type="date" data-k="on" max="${ymd(today)}" value="${esc(it.on || "")}"></label></div></div>`;
 }
 function drawDls(focusIndex) {
   $("dls").innerHTML = draft.items.map(dlHTML).join("") || '<p class="hint">No deliverables yet.</p>';
@@ -485,7 +485,7 @@ $("dls").addEventListener("input", e => {
   const it = draft.items[+el.dataset.i], k = e.target.dataset.k;
   if (k === "label") { it.label = e.target.value; el.querySelector("[data-k=remove]").setAttribute("aria-label", "Remove " + (it.label || "this deliverable")); }
   else if (k === "by") { it.by = date(e.target.value); refreshWhen(); }
-  else if (k === "on") it.on = date(e.target.value);
+  else if (k === "on") { it.on = date(e.target.value); e.target.removeAttribute("aria-invalid"); }
 });
 $("dls").addEventListener("change", e => {
   const el = e.target.closest(".dl"); if (!el || e.target.dataset.k !== "done") return;
@@ -537,13 +537,20 @@ function dismissSheet() {
   });
   $("toast").dataset.forSheet = "1";
 }
+function sheetError(text) { const er = $("sheetErr"); er.textContent = text; er.hidden = false; er.scrollIntoView({ block: "nearest" }); }
 $("cancelBtn").addEventListener("click", dismissSheet);
 $("veil").addEventListener("click", e => { if (e.target === $("veil")) dismissSheet(); });
 $("sheet").addEventListener("submit", e => {
   e.preventDefault();
   if (!draft) return;
   draft.name = $("fName").value.trim(); draft.date = date($("fDate").value); draft.note = $("fNote").value.trim();
-  if (!draft.name) { const er = $("sheetErr"); er.textContent = "Add a name first."; er.hidden = false; $("fName").setAttribute("aria-invalid", "true"); $("fName").focus(); return; }
+  $("sheetErr").hidden = true;
+  if (!draft.name) { sheetError("Add a name first."); $("fName").setAttribute("aria-invalid", "true"); $("fName").focus(); return; }
+  const ahead = draft.items.findIndex(i => i.done && i.on > ymd(today));
+  if (ahead >= 0) {
+    sheetError(`${draft.items[ahead].label.trim() || "Deliverable"} can't be delivered on a day that hasn't come yet.`);
+    $("dls").querySelector(`.dl[data-i="${ahead}"] [data-k=on]`).setAttribute("aria-invalid", "true"); return;
+  }
   draft.items.forEach(i => { i.label = i.label.trim() || "Deliverable"; if (!i.done) i.on = null; });
   const clean = normProject({ ...draft, sample: editingId ? draft.sample : false });
   const idx = state.projects.findIndex(p => p.id === editingId);
